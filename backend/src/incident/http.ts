@@ -57,6 +57,14 @@ export function incidentRouter(service: IncidentService, video: VideoGate, opera
     handle((req, res) => res.status(201).json(service.join(req.body))),
   );
 
+  r.get(
+    '/incidents/:id/drones',
+    handle((req, res) => {
+      const s = member(req);
+      res.json({ drones: service.unattached(s.incidentId, s.participantId) });
+    }),
+  );
+
   r.post(
     '/incidents/:id/media',
     express.raw({ type: 'image/*', limit: '5mb' }),

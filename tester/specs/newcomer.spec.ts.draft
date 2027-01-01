@@ -1,0 +1,56 @@
+import { spawnSync } from 'node:child_process';
+import { touchMap } from '../../lib/map';
+import { expect, promise, test } from '../../lib/people';
+
+/**
+ * Can somebody who has never seen this product understand the situation from one screen?
+ * A language model plays the newcomer, because "is it understandable" cannot be written as a rule.
+ * It only answers questions. Whether the answers are right is decided here, against what really happened.
+ */
+const ask = (screen: string, questions: Record<string, string>): Record<string, string> => {
+  const schema = {
+    type: 'object',
+    properties: Object.fromEntries(Object.entries(questions).map(([k, q]) => [k, { type: 'string', description: q }])),
+    required: Object.keys(questions),
+  };
+  const r = spawnSync(
+    'claude',
+    ['-p', '--model', 'haiku', '--max-budget-usd', '0.25', '--output-format', 'json', '--json-schema', JSON.stringify(JSON.stringify(schema))],
+    {
+      input: `You are a volunteer who has just opened a link on a phone. Below is everything on the screen. Answer only from it. Write "cannot tell" when the screen does not say.\n\n--- screen ---\n${screen}`,
+      encoding: 'utf8',
+      shell: true,
+      timeout: 120_000,
+    },
+  );
+  const out = JSON.parse(r.stdout || '{}');
+  test.info().annotations.push({ type: 'measured', description: `model cost $${Number(out.total_cost_usd ?? 0).toFixed(3)}` });
+  return out.structured_output ?? JSON.parse(out.result);
+};
+
+test(
+  'A newcomer understands the situation from the first screen',
+  promise({ level: 3, area: 'Usability', rule: 'From the first screen a stranger can say who is in charge, what the danger is and what the last order was.' }),
+  async ({ scene }) => {
+    test.setTimeout(180_000);
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi', 'phone', { role: 'Fire' });
+    await asha.mark('Leaking gas tank', () => touchMap(asha.page, 0.7, 0.4));
+    await asha.say('Stay behind the blue fence', { urgent: true });
+    await ravi.button('Got it').click();
+    const meera = await scene.join('Meera', 'phone', { role: 'Medical' });
+    await meera.button('Got it').click();
+    const screen = await meera.page.locator('.live').innerText();
+    const a = ask(screen, {
+      owner: 'Who is in charge of this incident?',
+      danger: 'What dangerous thing has been marked?',
+      order: 'What is the latest urgent order, in its own words?',
+      people: 'How many people are in the incident? Digits only.',
+    });
+    await test.info().attach('answers', { body: JSON.stringify(a, null, 1), contentType: 'application/json' });
+    expect.soft(a.owner, 'who is in charge').toContain('Asha');
+    expect.soft(a.danger.toLowerCase(), 'the danger').toContain('gas');
+    expect.soft(a.order.toLowerCase(), 'the order').toContain('blue fence');
+    expect.soft(a.people, 'how many people').toContain('3');
+  },
+);

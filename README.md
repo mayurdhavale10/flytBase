@@ -18,6 +18,21 @@ docker compose up --build -d
 | `backend/src/incident/` | Event log, access, live updates, video access |
 | `frontend/src/incident/` | The screens |
 
+## The tester
+
+`tester/` opens real browsers as several people at once and checks what they see against the simulator, the
+original video clips and a diary of what each person did. It needs Node 20 and Chrome.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.lab.yml up --build -d   # production build, bugs available
+cd tester && npm install
+npm test                  # verdict and report.html for the running product
+npm run hunt              # hides each of 14 bugs in turn, plus healthy rounds, and scores the tester
+node hunt.mjs --one       # one random round
+```
+
+The bugs are in `backend/src/incident/lab.ts` and `frontend/src/incident/lab.ts`. They are off unless the lab file above is used.
+
 Records are kept in a Docker volume. `docker compose down -v` deletes them.
 
 ---

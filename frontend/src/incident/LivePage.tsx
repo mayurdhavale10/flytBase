@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { PLACE_CATEGORIES, type GeoPoint, type PlaceCategory } from '@cockpit/protocol';
+import { bug } from './lab';
 import { inviteLink, operatorKey, session, type StoredSession } from './api';
 import { Field, useTick } from './bits';
 import { DronePanel } from './DronePanel';
@@ -76,7 +77,7 @@ function Incident({ who }: { who: StoredSession }) {
       {
         id,
         name: nameOf(s.state, id, s.source.names),
-        location: p.position,
+        location: bug('drone-offset') ? rounded(p.position) : p.position,
         heading: typeof yaw === 'number' ? yaw : null,
         freshness: f,
         selected: id === droneId,
@@ -111,7 +112,7 @@ function Incident({ who }: { who: StoredSession }) {
   );
 
   return (
-    <div className={`live${mapOnly ? ' map-only' : ''}`} data-tab={tab}>
+    <div className={`live${mapOnly ? ' map-only' : ''}${bug('send-covered') ? ' tall-tabs' : ''}`} data-tab={tab}>
       <header className="live-top">
         <div className="live-title">
           <h1>{s.state.title}</h1>
@@ -219,7 +220,7 @@ function Incident({ who }: { who: StoredSession }) {
           </div>
         )}
       </div>
-      <aside className="live-panel">
+      <aside className="live-panel" tabIndex={0} aria-label="Details">
         {tab === 'summary' ? (
           <SummaryPanel />
         ) : tab === 'drones' ? (
@@ -343,3 +344,9 @@ function Invite({ joinToken }: { joinToken: string }) {
     </div>
   );
 }
+
+/** Deliberate bug: coordinates shortened "to save data", up to about 75 m off. */
+const rounded = (p: GeoPoint): GeoPoint => ({
+  latitude: Number(p.latitude.toFixed(3)),
+  longitude: Number(p.longitude.toFixed(3)),
+});

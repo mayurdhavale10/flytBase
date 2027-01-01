@@ -1,0 +1,84 @@
+import { expect, promise, test } from '../../lib/people';
+
+test(
+  'Joining with an impatient double tap makes one person, not two',
+  promise({ level: 1, area: 'End-to-end', rule: 'One person is shown once, to everybody, whatever they tap.' }),
+  async ({ scene }) => {
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi', 'phone', { role: 'Fire', twice: true });
+    await ravi.page.waitForTimeout(800);
+    for (const p of [asha, ravi]) {
+      await p.open('People');
+      await expect(
+        p.page.getByRole('list', { name: 'People in the incident' }).getByText('Ravi', { exact: true }),
+        `${p.name} must see exactly one Ravi`,
+      ).toHaveCount(1);
+      await expect(p.page.getByRole('heading', { name: '2 in the incident' })).toBeVisible();
+    }
+  },
+);
+
+test(
+  'Reloading, or closing the tab and opening the link again, keeps you the same person',
+  promise({
+    level: 3,
+    area: 'State and persistence',
+    rule: 'Coming back never makes a second you and never loses your place.',
+  }),
+  async ({ scene }) => {
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi');
+    await ravi.say('Before the reload');
+    await expect(ravi.messages().getByText('Before the reload')).toHaveCount(1);
+    await ravi.page.reload();
+    await expect(ravi.button('Leave')).toBeVisible();
+    await ravi.open('Messages');
+    await expect(ravi.messages().getByText('Before the reload')).toHaveCount(1);
+
+    await test.step('Ravi closes the tab and opens the link again', async () => {
+      const tab = await ravi.ctx.newPage();
+      await ravi.page.close();
+      await tab.goto(scene.link);
+      await tab.getByRole('button', { name: 'Continue as Ravi' }).click();
+      await expect(tab.getByRole('button', { name: 'Leave' })).toBeVisible();
+    });
+    await asha.open('People');
+    await expect(asha.page.getByRole('heading', { name: '2 in the incident' })).toBeVisible();
+  },
+);
+
+test(
+  'Somebody who joins late sees what they missed',
+  promise({
+    level: 3,
+    area: 'Real-time and multi-user',
+    rule: 'A latecomer sees the same places, orders and history as the people already there.',
+  }),
+  async ({ scene }) => {
+    const { touchMap } = await import('../../lib/map');
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi', 'phone', { role: 'Fire' });
+    await asha.mark('Gas cylinder', () => touchMap(asha.page, 0.7, 0.4));
+    await asha.say('Nobody enters the north side', { urgent: true });
+    await ravi.say('Hose is on the east wall');
+    await expect(asha.messages().getByText('Hose is on the east wall')).toBeVisible();
+    const meera = await scene.join('Meera', 'tablet', { role: 'Medical' });
+    await expect(
+      meera.page.getByRole('list', { name: 'Marked places' }).getByText('Gas cylinder'),
+      'the hazard marked before Meera joined must be in her list',
+    ).toBeVisible();
+    await expect(meera.page.getByRole('button', { name: 'Hazard: Gas cylinder' }), 'and on her map').toBeAttached();
+    await expect(
+      meera.page.getByRole('alert').getByText('Nobody enters the north side'),
+      'a standing order interrupts a latecomer too',
+    ).toBeVisible();
+    await meera.button('Got it').click();
+    await meera.open('Messages');
+    await expect(meera.messages().getByText('Nobody enters the north side'), 'the standing order').toHaveCount(1);
+    await expect(meera.messages().getByText('Hose is on the east wall')).toHaveCount(1);
+    await meera.open('History');
+    await expect(
+      meera.page.getByRole('region', { name: 'What happened' }).getByText(/marked hazard “Gas cylinder”/),
+    ).toBeVisible();
+  },
+);

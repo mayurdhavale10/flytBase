@@ -1,4 +1,5 @@
 import type { ContextRef, GeoPoint, IncidentEvent, PlaceCategory, PlaceKind } from '@cockpit/protocol';
+import { bug } from './lab';
 
 export interface Person {
   id: string;
@@ -96,8 +97,9 @@ export function applyEvents(before: IncidentState, events: IncidentEvent[]): Inc
   };
   let lastSeq = s.events.at(-1)?.seq ?? 0;
   for (const e of events) {
-    if (e.seq <= lastSeq) continue; // already applied
-    lastSeq = e.seq;
+    const repeated = e.seq <= lastSeq;
+    if (repeated && !(bug('reconnect-duplicates') && e.type === 'message.sent')) continue;
+    lastSeq = Math.max(lastSeq, e.seq);
     s.events.push(e);
     switch (e.type) {
       case 'incident.created':

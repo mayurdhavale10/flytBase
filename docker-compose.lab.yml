@@ -1,0 +1,9 @@
+# Production-style images with the deliberate bugs available (all off until tester/hunt.mjs switches one on):
+#   docker compose -f docker-compose.yml -f docker-compose.lab.yml up --build -d
+services:
+  backend:
+    environment:
+      BUG_LAB: "on"
+  frontend:
+    environment:
+      BUG_LAB: "on"

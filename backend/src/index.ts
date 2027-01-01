@@ -13,6 +13,7 @@ const { httpServer, sim, video } = createApp({
   videoWhepInternalUrl: config.videoWhepInternalUrl,
   dataDir: config.dataDir,
   operatorKey: config.operatorKey,
+  labKey: config.labKey,
 });
 
 httpServer.listen(config.port, () => {

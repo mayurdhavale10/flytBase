@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { bug } from './lab';
 import { api, newId, session } from './api';
 import { Field } from './bits';
 import './incident.css';
@@ -44,7 +45,7 @@ export function JoinPage() {
 
   const join = async (who: Remembered) => {
     if (busy) return;
-    setBusy(true);
+    setBusy(!bug('join-twice'));
     setError('');
     try {
       const s = await api.join({ token, ...who });
@@ -63,7 +64,7 @@ export function JoinPage() {
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void join({ name, role, requestId: requestId.current });
+    void join({ name, role, requestId: bug('join-twice') ? newId() : requestId.current });
   };
 
   return (

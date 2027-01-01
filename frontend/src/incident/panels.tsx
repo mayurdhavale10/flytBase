@@ -164,11 +164,13 @@ export function MessagesPanel() {
   ].sort((a, b) => a.at - b.at);
   const end = useRef<HTMLLIElement>(null);
   const sending = s.pending.flatMap((p) =>
-    p.action.type === 'message.send'
-      ? [{ id: p.actionId, text: p.action.text }]
-      : p.action.type === 'photo.share'
-        ? [{ id: p.actionId, text: `Photo ${p.action.caption}` }]
-        : [],
+    p.arrived
+      ? []
+      : p.action.type === 'message.send'
+        ? [{ id: p.actionId, text: p.action.text, lost: p.lost, at: p.createdAt }]
+        : p.action.type === 'photo.share'
+          ? [{ id: p.actionId, text: `Photo ${p.action.caption}`, lost: p.lost, at: p.createdAt }]
+          : [],
   );
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
@@ -201,9 +203,11 @@ export function MessagesPanel() {
           ),
         )}
         {sending.map((p) => (
-          <li key={p.id} className="sending">
+          <li key={p.id} className={p.lost ? '' : 'sending'}>
             <strong>You</strong> {p.text}
-            <div className="hint">Not sent yet. It will go out when you are connected.</div>
+            <div className="hint">
+              {p.lost ? clockTime(p.at) : 'Not sent yet. It will go out when you are connected.'}
+            </div>
           </li>
         ))}
         {feed.length + sending.length === 0 && <li className="hint">No messages yet.</li>}

@@ -22,6 +22,7 @@ import type {
   StartIncidentRequest,
   StartIncidentResponse,
 } from '@cockpit/protocol';
+import { bug } from './lab.js';
 import { IncidentLog } from './log.js';
 
 /** A problem caused by the request; `code` is safe to show the client. */
@@ -185,7 +186,7 @@ export class IncidentService {
     if (typeof token !== 'string' || !token) return null;
     const hash = sha(token);
     for (const live of this.incidents.values()) {
-      if (live.log.ended) continue;
+      if (live.log.ended && !bug('end-keeps-access')) continue;
       const p = live.log.secrets.participants.find((s) => s.active && s.sessionHash === hash);
       if (p) return { incidentId: live.log.incidentId, participantId: p.participantId };
     }
@@ -198,16 +199,22 @@ export class IncidentService {
 
   record(incidentId: string): IncidentRecord {
     const live = this.get(incidentId);
-    return { summary: this.summary(live), events: live.log.events, intact: live.log.verifyStored() };
+    const events = bug('record-wrong-person') ? misattribute(live.log.events) : live.log.events;
+    return { summary: this.summary(live), events, intact: live.log.verifyStored() };
   }
 
   snapshot(incidentId: string, participantId: string, since = 0): IncidentSnapshot {
     const live = this.get(incidentId);
+    const joinedAt = live.log.events.find(
+      (e) => e.type === 'participant.joined' && e.data.participantId === participantId,
+    )!.seq;
+    const skipped = (e: IncidentEvent) =>
+      bug('late-joiner-gap') && e.seq < joinedAt && (e.type.startsWith('place.') || e.type === 'message.sent');
     return {
       serverTime: Date.now(),
       incidentId,
       participantId,
-      events: live.log.events.filter((e) => e.seq > since && visible(e, participantId)),
+      events: live.log.events.filter((e) => e.seq > since && visible(e, participantId) && !skipped(e)),
       telemetry: [...this.telemetry.values()].filter((t) => live.drones.has(t.droneId)),
       positions: [...live.positions.values()],
       source: this.source(live),
@@ -368,6 +375,10 @@ export class IncidentService {
       case 'incident.end': {
         ownerOnly();
         const seq = this.append(live, me, 'incident.ended', {}).seq;
+        if (bug('end-keeps-access')) {
+          this.outlet?.closed(live.log.incidentId, me);
+          return seq;
+        }
         for (const p of live.log.secrets.participants) p.active = false;
         live.log.saveSecrets();
         this.outlet?.closed(live.log.incidentId);
@@ -408,6 +419,15 @@ export class IncidentService {
     return { type: meta.type, bytes: readFileSync(live.log.mediaPath(mediaId)) };
   }
 
+  /** Drones the owner could still add. Nobody else may learn about them. */
+  unattached(incidentId: string, participantId: string): { id: string; name: string }[] {
+    const live = this.get(incidentId);
+    if (live.owner !== participantId) throw new IncidentError('owner_only', 403);
+    return this.devices
+      .filter((d) => d.type === 'drone' && !live.drones.has(d.id))
+      .map(({ id, name }) => ({ id, name }));
+  }
+
   hasDrone(incidentId: string, droneId: string): boolean {
     return this.get(incidentId).drones.has(droneId);
   }
@@ -441,7 +461,8 @@ export class IncidentService {
     const key = `${t.droneId}/${t.attribute}`;
     const last = this.telemetry.get(key);
     if (!last || last.n < t.n) this.telemetry.set(key, t);
-    for (const live of this.active()) if (live.drones.has(t.droneId)) this.outlet?.telemetry(live.log.incidentId, t);
+    const watched = bug('end-keeps-access') ? [...this.incidents.values()] : this.active();
+    for (const live of watched) if (live.drones.has(t.droneId)) this.outlet?.telemetry(live.log.incidentId, t);
   }
 
   simulator(connected: boolean): void {
@@ -501,7 +522,9 @@ export class IncidentService {
   ): IncidentEvent {
     const event = live.log.append(actor, type, data, audience);
     this.reduce(live, event);
-    this.outlet?.event(live.log.incidentId, event);
+    const send = () => this.outlet?.event(live.log.incidentId, event);
+    if (type === 'place.added' && bug('late-marker')) setTimeout(send, 8000);
+    else send();
     return event;
   }
 
@@ -655,7 +678,19 @@ export class IncidentService {
 }
 
 export function visible(e: IncidentEvent, participantId: string): boolean {
+  if (bug('private-leak') && e.audience?.length) return true;
   return !e.audience || e.audience.includes(participantId);
+}
+
+/** Deliberate bug: each message is credited to whoever spoke before. */
+function misattribute(events: IncidentEvent[]): IncidentEvent[] {
+  let previous: string | null = null;
+  return events.map((e) => {
+    if (e.type !== 'message.sent') return e;
+    const actor = previous ?? e.actor;
+    previous = e.actor;
+    return { ...e, actor };
+  });
 }
 
 function category(v: unknown) {

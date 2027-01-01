@@ -304,6 +304,12 @@ time {
 }
 .leaflet-container .leaflet-control-attribution {
   font-size: 10px;
+  background: #fff;
+  color: #1b1f1d;
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: #00507a;
+  text-decoration: underline;
 }
 .is-picking .leaflet-container,
 .is-picking .leaflet-interactive {
@@ -800,5 +806,16 @@ section[aria-label='Drones'] > .row {
   }
   .live:not(.map-only)[data-tab='messages'] .live-map {
     visibility: hidden;
+  }
+}
+
+/* Deliberate bug (see lab.ts): the tab bar sits on top of the last row of the panel. */
+@media (max-width: 800px) {
+  .tall-tabs .live-panel {
+    margin-bottom: -58px;
+  }
+  .tall-tabs .live-tabs {
+    position: relative;
+    z-index: 5;
   }
 }

@@ -13,6 +13,7 @@ import type {
   SourceStatus,
 } from '@cockpit/protocol';
 import { config } from '../config';
+import { bug } from './lab';
 import { explain, newId, session, type StoredSession } from './api';
 import { applyEvents, emptyState, type IncidentState } from './model';
 
@@ -24,6 +25,10 @@ interface Received<T> {
 export type Phase = 'connecting' | 'live' | 'ended' | 'left' | 'no_access';
 export interface PendingAction extends ActRequest {
   createdAt: number;
+  /** Already in the message list, although its acknowledgement has not come back yet. */
+  arrived?: boolean;
+  /** Deliberate bug: looks sent but never will be. */
+  lost?: boolean;
 }
 export interface LiveStore {
   me: string;
@@ -96,7 +101,11 @@ class LiveConnection {
     useLive.setState({ ...initial(), me: who.participantId, pending: saved });
 
     this.socket = io(`${config.apiUrl}${INCIDENT_NAMESPACE}`, {
-      auth: (cb) => cb({ token: who.sessionToken, since: useLive.getState().state.events.at(-1)?.seq ?? 0 }),
+      auth: (cb) =>
+        cb({
+          token: who.sessionToken,
+          since: bug('reconnect-duplicates') ? 0 : (useLive.getState().state.events.at(-1)?.seq ?? 0),
+        }),
       reconnectionDelay: 500,
       reconnectionDelayMax: 3000,
       forceNew: true,
@@ -133,6 +142,7 @@ class LiveConnection {
 
   act(action: IncidentAction): Promise<ActResult> {
     const item: PendingAction = { actionId: newId(), action, createdAt: serverNow() };
+    if (bug('false-sent') && action.type === 'message.send' && !useLive.getState().connected) item.lost = true;
     this.setPending([...useLive.getState().pending, item]);
     return new Promise((resolve) => {
       this.waiting.set(item.actionId, resolve);
@@ -150,7 +160,7 @@ class LiveConnection {
     if (this.flushing) return;
     this.flushing = true;
     while (!this.stopped && useLive.getState().connected) {
-      const next = useLive.getState().pending[0];
+      const next = useLive.getState().pending.find((p) => !p.lost);
       if (!next) break;
       let result: ActResult;
       try {
@@ -205,10 +215,24 @@ class LiveConnection {
     useLive.setState((st) => ({ state: applyEvents(st.state, events) }));
     const { me, state } = useLive.getState();
     for (const e of events) {
+      if (e.actor === me) this.markArrived(e);
       if (e.type !== 'message.sent' || e.actor === me) continue;
       const m = state.messages.find((x) => x.id === e.data.messageId);
       if (m && !m.received.includes(me)) void this.act({ type: 'message.ack', messageId: m.id, level: 'received' });
     }
+  }
+
+  /** Otherwise a message would show twice, as sent and as "not sent yet", until the acknowledgement arrives. */
+  private markArrived(e: IncidentEvent): void {
+    const { pending } = useLive.getState();
+    const i = pending.findIndex(
+      ({ action: a, arrived, lost }) =>
+        !arrived &&
+        !lost &&
+        ((e.type === 'message.sent' && a.type === 'message.send' && a.text.trim() === e.data.text) ||
+          (e.type === 'photo.shared' && a.type === 'photo.share' && a.mediaId === e.data.mediaId)),
+    );
+    if (i >= 0) this.setPending(pending.map((p, n) => (n === i ? { ...p, arrived: true } : p)));
   }
 
   private onTelemetry(t: LiveTelemetry): void {
@@ -311,13 +335,15 @@ class LiveConnection {
 
 export function telemetryFreshness(s: LiveStore, droneId: string, attribute: string): Freshness {
   const r = s.telemetry[droneId]?.[attribute];
+  const now = serverNow(s);
+  const alwaysNew = bug('stale-live') && !!r;
   return freshness({
     available: s.source.droneIds.includes(droneId) || (!s.connected && !!r),
     viewerConnected: s.connected,
     sourceConnected: s.source.simulatorConnected,
-    sourceAt: r?.value.at ?? null,
-    receivedAt: r?.receivedAt ?? null,
-    now: serverNow(s),
+    sourceAt: alwaysNew ? now : (r?.value.at ?? null),
+    receivedAt: alwaysNew ? now : (r?.receivedAt ?? null),
+    now,
   });
 }
 export function personFreshness(s: LiveStore, id: string): Freshness {

@@ -1,4 +1,5 @@
 import { freshness, type Freshness } from '@cockpit/protocol';
+import { bug } from './lab';
 import { ApiError } from './api';
 
 export interface VideoStatus {
@@ -98,7 +99,12 @@ export function playVideo(
   };
   video.requestVideoFrameCallback(onFrame);
 
+  let lastTime = -1;
   const watch = setInterval(() => {
+    if (bug('frozen-live') && pc && video.currentTime !== lastTime) {
+      lastTime = video.currentTime;
+      set({ connected: true, lastFrameAt: Date.now() });
+    }
     if (pc && Date.now() - Math.max(attemptAt, status.lastFrameAt ?? 0) > STALL_MS) again();
   }, 500);
   void open();

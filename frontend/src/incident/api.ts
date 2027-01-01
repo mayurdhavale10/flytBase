@@ -74,6 +74,8 @@ export const api = {
         headers: auth.session ? bearer(auth.session) : op(auth.operatorKey ?? ''),
       })
     ).blob(),
+  unattached: (s: SessionGrant) =>
+    json<{ drones: { id: string; name: string }[] }>(`/incidents/${s.incidentId}/drones`, bearer(s.sessionToken)),
   whep: async (s: SessionGrant, droneId: string, offer: string) =>
     (
       await call(`/incidents/${s.incidentId}/whep/${encodeURIComponent(droneId)}`, {

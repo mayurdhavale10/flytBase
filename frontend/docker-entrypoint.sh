@@ -7,6 +7,6 @@ MAP_TILES="${MAP_TILES:-google}"
 MAP_TERRAIN="${MAP_TERRAIN:-world}"
 CESIUM_ION_TOKEN="${CESIUM_ION_TOKEN:-}"
 cat > /usr/share/nginx/html/config.js <<CFG
-window.__config = { apiUrl: '${API_URL}', whepUrl: '${WHEP_URL}', orgId: '${ORG_ID}', mapTiles: '${MAP_TILES}', mapTerrain: '${MAP_TERRAIN}', ionToken: '${CESIUM_ION_TOKEN}' };
+window.__config = { apiUrl: '${API_URL}', whepUrl: '${WHEP_URL}', orgId: '${ORG_ID}', mapTiles: '${MAP_TILES}', mapTerrain: '${MAP_TERRAIN}', ionToken: '${CESIUM_ION_TOKEN}'${BUG_LAB:+, lab: true} };
 CFG
 exec nginx -g 'daemon off;'

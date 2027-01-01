@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { VideoPayload } from '@cockpit/protocol';
+import { bug } from './lab';
 import { api, session } from './api';
 import { Fresh } from './bits';
-import { serverNow, telemetryFreshness, useLive, type LiveStore } from './live';
+import { act, serverNow, telemetryFreshness, useLive, type LiveStore } from './live';
 import { ago, clockTime, nameOf, readable } from './model';
 import { ui, useUi } from './ui';
 import { playVideo, videoFreshness, type VideoStatus } from './video';
@@ -80,9 +81,19 @@ export function DronePanel() {
   const chosen = useUi((u) => u.droneId);
   const ids = Object.keys(s.state.drones);
   const id = chosen && ids.includes(chosen) ? chosen : ids[0];
-  if (!id) return <p className="hint">No drones in this incident.</p>;
+  if (!id)
+    return (
+      <section aria-label="Drones">
+        <p className="hint">No drones in this incident.</p>
+        {s.state.owner === s.me && <AddDrone known={0} />}
+      </section>
+    );
   const now = serverNow(s);
-  const attrs = s.telemetry[id] ?? {};
+  const neighbour = s.telemetry[ids[(ids.indexOf(id) + 1) % ids.length]];
+  const attrs =
+    bug('cross-telemetry') && neighbour?.battery
+      ? { ...s.telemetry[id], battery: neighbour.battery }
+      : (s.telemetry[id] ?? {});
   const names = Object.keys(attrs)
     .filter((a) => a !== 'video' && a !== 'heartbeat')
     .sort((a, b) => rank(a) - rank(b));
@@ -111,6 +122,7 @@ export function DronePanel() {
           </button>
         ))}
       </div>
+      {s.state.owner === s.me && <AddDrone known={ids.length} />}
       <h2>
         {nameOf(s.state, id, s.source.names)} {!exists && <Fresh state="unavailable" />}
       </h2>
@@ -120,7 +132,7 @@ export function DronePanel() {
         </p>
       ))}
       <VideoView
-        key={id}
+        key={bug('video-label-only') ? 'video' : id}
         droneId={id}
         name={nameOf(s.state, id, s.source.names)}
         payload={attrs.video?.value.payload as VideoPayload | undefined}
@@ -177,6 +189,38 @@ export function DronePanel() {
     </section>
   );
 }
+/** Owner only: bring in a drone that was launched after the incident started. */
+function AddDrone({ known }: { known: number }) {
+  const [free, setFree] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    let gone = false;
+    const load = () => {
+      const s = session.get();
+      if (s)
+        void api.unattached(s).then(
+          (r) => !gone && setFree(r.drones),
+          () => undefined,
+        );
+    };
+    load();
+    const t = setInterval(load, 5000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [known]);
+  if (free.length === 0) return null;
+  return (
+    <div className="links">
+      {free.map((d) => (
+        <button key={d.id} type="button" onClick={() => void act({ type: 'drone.attach', droneId: d.id })}>
+          Add {d.name} to this incident
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const rank = (a: string) => ORDER.indexOf(a) + 1 || 99;
 
 function VideoView({
@@ -191,6 +235,8 @@ function VideoView({
   exists: boolean;
 }) {
   const el = useRef<HTMLVideoElement>(null);
+  const first = useRef(droneId);
+  const source = bug('video-label-only') ? first.current : droneId;
   const [status, setStatus] = useState<VideoStatus>({ connected: false, lastFrameAt: null });
   const [saving, setSaving] = useState(false);
   const connected = useLive((s) => s.connected);
@@ -199,8 +245,8 @@ function VideoView({
     const s = session.get();
     if (!on || saving || !el.current || !s) return;
     setStatus({ connected: false, lastFrameAt: null });
-    return playVideo(el.current, (offer) => api.whep(s, droneId, offer), setStatus);
-  }, [droneId, on, saving]);
+    return playVideo(el.current, (offer) => api.whep(s, source, offer), setStatus);
+  }, [source, on, saving]);
 
   const state = videoFreshness(status, connected, on && !saving, Date.now());
   const waiting = on && !saving && status.lastFrameAt === null;

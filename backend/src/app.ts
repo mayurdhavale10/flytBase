@@ -11,6 +11,7 @@ import { VideoController } from './control/video.js';
 import { RetainedStore } from './socket/retained.js';
 import { attachSocket } from './socket/server.js';
 import { incidentRouter } from './incident/http.js';
+import { labRouter } from './incident/lab.js';
 import { IncidentService } from './incident/service.js';
 import { attachIncidentSocket } from './incident/socket.js';
 import { VideoGate } from './incident/video-gate.js';
@@ -29,6 +30,8 @@ export interface AppOptions {
   /** Folder for incident records. */
   dataDir: string;
   operatorKey: string;
+  /** Set to allow deliberate bugs to be switched on (see docker-compose.lab.yml). */
+  labKey?: string;
 }
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -82,7 +85,10 @@ export function createApp(opts: AppOptions) {
   app.use(cors({ origin: opts.corsOrigin.includes('*') ? '*' : opts.corsOrigin }));
   app.use(express.json());
   app.use((req, _res, next) => {
-    if (req.method !== 'GET') console.log(`[backend] ${req.method} ${req.path} from ${req.ip} ua=${(req.get('user-agent') ?? '').slice(0, 40)} ref=${req.get('referer') ?? '-'}`);
+    if (req.method !== 'GET')
+      console.log(
+        `[backend] ${req.method} ${req.path} from ${req.ip} ua=${(req.get('user-agent') ?? '').slice(0, 40)} ref=${req.get('referer') ?? '-'}`,
+      );
     next();
   });
 
@@ -105,11 +111,13 @@ export function createApp(opts: AppOptions) {
   });
 
   attachIncidentSocket(hub.io, incidents, videoGate, () => faults?.socketRefused() ?? false);
+  if (opts.labKey) app.use('/api/lab', labRouter(opts.labKey));
   app.use('/api', incidentRouter(incidents, videoGate, opts.operatorKey));
   // Keep injected faults in the record.
   app.use('/api/control/fault', (req, res, next) => {
     res.on('finish', () => {
-      if (req.method !== 'GET' && res.statusCode < 400) incidents.fault(req.method === 'POST' ? 'injected' : 'cleared', JSON.stringify(req.body ?? {}));
+      if (req.method !== 'GET' && res.statusCode < 400)
+        incidents.fault(req.method === 'POST' ? 'injected' : 'cleared', JSON.stringify(req.body ?? {}));
     });
     next();
   });
