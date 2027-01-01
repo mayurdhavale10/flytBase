@@ -54,7 +54,7 @@ export function playVideo(
     const old = pc;
     pc = null; // first, because closing paints one last black frame that must not count
     old?.close();
-    set({ connected: false });
+    if (!bug('frozen-live')) set({ connected: false });
     retry = setTimeout(() => {
       retry = undefined;
       void open();
@@ -101,7 +101,7 @@ export function playVideo(
 
   let lastTime = -1;
   const watch = setInterval(() => {
-    if (bug('frozen-live') && pc && video.currentTime !== lastTime) {
+    if (bug('frozen-live') && status.lastFrameAt && pc && video.currentTime !== lastTime) {
       lastTime = video.currentTime;
       set({ connected: true, lastFrameAt: Date.now() });
     }

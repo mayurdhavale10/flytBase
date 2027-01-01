@@ -58,27 +58,51 @@ const pin = (cls: string, symbol: string, label: string) =>
   });
 
 type Box = { left: number; top: number; right: number; bottom: number };
-const LABEL_SIDES = ['below', 'right', 'above', 'left'];
+/** Where a label sits next to its 34 px pin. Must match .pin-label[data-side] in incident.css. */
+const LABEL_SIDES: [side: string, place: (w: number, h: number) => [x: number, y: number]][] = [
+  ['below', (w) => [17 - w / 2, 32]],
+  ['right', () => [33, 8]],
+  ['above', (w, h) => [17 - w / 2, 2 - h]],
+  ['left', (w) => [1 - w, 8]],
+];
 
-/** Gives each label the first side where it covers nothing else; a label with no free side is hidden. */
+/**
+ * Gives each label the first side where it covers nothing else; a label with no free side is hidden.
+ * All measuring happens before any change: mixing the two makes the browser lay the page out again for
+ * every label, which kept a page with 25 people completely busy.
+ */
 function arrangeLabels(root: HTMLElement): void {
-  const box = (el: Element): Box => el.getBoundingClientRect();
+  if (root.clientHeight === 0) return;
   const hits = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   // Old data first: its warning matters more than any other name.
   const rank = (el: Element) =>
     /pin-is-(delayed|stale|disconnected)/.test(el.className) ? 0 : el.classList.contains('pin-place') ? 1 : 2;
-  const pins = [...root.querySelectorAll('.pin')].sort((a, b) => rank(a) - rank(b));
-  const taken: Box[] = pins.map((p) => box(p.querySelector('.pin-symbol')!));
-  for (const p of pins) {
-    const label = p.querySelector<HTMLElement>('.pin-label')!;
-    if (!label.textContent) continue;
-    const free = LABEL_SIDES.find((side) => {
-      label.dataset.side = side;
-      return !taken.some((t) => hits(t, box(label)));
+  const pins = [...root.querySelectorAll('.pin')]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((el) => {
+      const label = el.querySelector<HTMLElement>('.pin-label')!;
+      return { label, at: el.getBoundingClientRect(), w: label.offsetWidth, h: label.offsetHeight };
     });
-    label.dataset.side = free ?? 'none';
-    if (free) taken.push(box(label));
-  }
+  const taken: Box[] = pins.map(({ at }) => ({
+    left: at.left + 4,
+    top: at.top + 4,
+    right: at.right - 4,
+    bottom: at.bottom - 4,
+  }));
+  const sides = pins.map(({ label, at, w, h }) => {
+    if (!label.textContent) return 'none';
+    for (const [side, place] of LABEL_SIDES) {
+      const [x, y] = place(w, h);
+      const box = { left: at.left + x, top: at.top + y, right: at.left + x + w, bottom: at.top + y + h };
+      if (taken.some((t) => hits(t, box))) continue;
+      taken.push(box);
+      return side;
+    }
+    return 'none';
+  });
+  pins.forEach(({ label }, n) => {
+    if (label.dataset.side !== sides[n]) label.dataset.side = sides[n];
+  });
 }
 
 export function IncidentMap(props: MapProps) {
@@ -89,6 +113,14 @@ export function IncidentMap(props: MapProps) {
   latest.current = props;
 
   const centred = useRef(false);
+  // At most once per screen refresh, however many updates arrive.
+  const frame = useRef(0);
+  const arrangeSoon = useRef(() => {
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0;
+      if (map.current) arrangeLabels(map.current.getContainer());
+    });
+  });
 
   useEffect(() => {
     centred.current = false;
@@ -104,7 +136,7 @@ export function IncidentMap(props: MapProps) {
         attribution: osm ? '© OpenStreetMap contributors' : 'Google',
       },
     ).addTo(m);
-    m.on('zoomend moveend', () => arrangeLabels(m.getContainer()));
+    m.on('zoomend moveend', () => arrangeSoon.current());
     m.on('click', (e) => latest.current.onPick?.({ latitude: e.latlng.lat, longitude: e.latlng.lng }));
     const resize = new ResizeObserver(() => m.invalidateSize());
     resize.observe(box.current!);
@@ -250,7 +282,7 @@ export function IncidentMap(props: MapProps) {
       item.layer.remove();
       layers.current.delete(key);
     }
-    arrangeLabels(box.current!);
+    arrangeSoon.current();
   });
 
   // Leaflet keeps its own classes on the inner element, so React must never change that element's className.
