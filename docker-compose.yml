@@ -17,6 +17,8 @@ services:
       dockerfile: backend/Dockerfile
     ports:
       - "4000:4000"
+    volumes:
+      - incident-data:/data
     environment:
       PORT: "4000"
       SIM_SHARED_SECRET: ${SIM_SHARED_SECRET:-sim-secret}
@@ -25,6 +27,9 @@ services:
       ORG_ID: ${ORG_ID:-flytbase}
       VIDEO_API_URL: http://video:9997
       VIDEO_RTSP_INTERNAL: rtsp://localhost:8554
+      VIDEO_WHEP_INTERNAL_URL: http://video:8889
+      INCIDENT_DATA_DIR: /data
+      OPERATOR_KEY: ${OPERATOR_KEY:-operator}
       VIDEO_WHEP_PUBLIC_URL: ${WHEP_URL:-http://localhost:8889}
       VIDEO_AUTOSTART: ${VIDEO_AUTOSTART:-true}
       VIDEO_SAMPLE_FILES: ${VIDEO_SAMPLE_FILES:-/samples/sample-1.mp4,/samples/sample-2.mp4,/samples/sample-3.mp4,/samples/sample-4.mp4}
@@ -83,3 +88,7 @@ services:
       MAP_TERRAIN: ${MAP_TERRAIN:-world}
       CESIUM_ION_TOKEN: ${CESIUM_ION_TOKEN:-}
     restart: unless-stopped
+
+# Incident records survive restarts. `docker compose down -v` deletes them.
+volumes:
+  incident-data:

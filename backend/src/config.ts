@@ -15,5 +15,8 @@ export const config = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  videoWhepInternalUrl: env.VIDEO_WHEP_INTERNAL_URL ?? 'http://localhost:8889',
+  dataDir: env.INCIDENT_DATA_DIR ?? './data',
+  operatorKey: env.OPERATOR_KEY ?? 'operator',
   videoAutostart: (env.VIDEO_AUTOSTART ?? 'true') === 'true',
 };

@@ -1,0 +1,804 @@
+/*
+ * Incident app. Used at night, in a hurry, on a phone in one hand.
+ * - Colour always means something: red = danger or lost, amber = old or caution,
+ *   green = live, blue = drone. Buttons are black and white.
+ * - Overpass is drawn from road-sign lettering, so it stays readable at a glance.
+ */
+@import '@fontsource-variable/overpass/wght.css';
+
+.page,
+.live {
+  --ink: #101416;
+  --panel: #171c1f;
+  --raised: #20272b;
+  --line: #364046;
+  --text: #f2f4f1;
+  --quiet: #a9b4b8;
+  --red: #e5342b;
+  --amber: #ffb000;
+  --green: #35c27a;
+  --blue: #56b4ff;
+  background: var(--ink);
+  color: var(--text);
+  font:
+    500 15px/1.4 'Overpass Variable',
+    system-ui,
+    sans-serif;
+}
+.page {
+  height: 100%;
+  overflow-y: auto;
+  padding: 32px max(16px, calc(50% - 440px)) 64px;
+}
+.page-narrow {
+  padding-inline: max(16px, calc(50% - 210px));
+}
+.page h1,
+.live h1,
+.page h2,
+.live h2,
+.page h3,
+.live h3 {
+  margin: 0;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.page h1 {
+  font-size: 30px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.page h2,
+.live h2 {
+  font-size: 19px;
+  font-weight: 750;
+}
+.live h3 {
+  font-size: 15px;
+  font-weight: 750;
+}
+.card {
+  display: grid;
+  gap: 16px;
+  padding: 24px 0;
+}
+.card + .card {
+  border-top: 1px solid var(--line);
+}
+.hint {
+  color: var(--quiet);
+  font-size: 13px;
+  margin: 0;
+}
+.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plain li {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.plain li:last-child {
+  border-bottom: 0;
+}
+time {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+  margin-right: 8px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.field {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--text);
+}
+
+/* Controls */
+.page input:not([type='checkbox'], [type='range']),
+.page select,
+.live input:not([type='checkbox'], [type='file']),
+.live select,
+.live textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #5d6a70;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.page button,
+.live button,
+.live .button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #5d6a70;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .page button:hover:not(:disabled),
+  .live button:hover:not(:disabled) {
+    border-color: var(--text);
+  }
+}
+.page button.primary,
+.live button.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--ink);
+}
+.live button.danger {
+  border-color: var(--red);
+  color: #ff8f88;
+}
+.live button.small {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.live .button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.page :focus-visible,
+.live :focus-visible,
+.live .button:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.live .links button,
+.live button.link {
+  min-height: 40px;
+  padding: 4px 0;
+  border: 0;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-color: #7b898f;
+  text-underline-offset: 4px;
+  text-align: left;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.live button.chip {
+  padding: 6px 11px;
+  font-size: 14px;
+}
+.live button.chip.on {
+  background: var(--text);
+  color: var(--ink);
+  border-color: var(--text);
+}
+
+/* Notices */
+.error,
+.warn,
+.notice,
+.offline,
+.ok {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 5px solid;
+  background: var(--raised);
+}
+.error,
+.offline {
+  border-color: var(--red);
+}
+.warn {
+  border-color: var(--amber);
+  margin: 8px 0;
+}
+.notice {
+  border-color: var(--quiet);
+}
+.ok {
+  border-color: var(--green);
+}
+.warn-text {
+  color: var(--amber);
+}
+
+/* Freshness: a filled label means "do not trust this as current". Live stays quiet. */
+.fresh {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.fresh-live {
+  color: var(--green);
+  padding-inline: 0;
+}
+.fresh-live::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.fresh-delayed {
+  color: var(--amber);
+  box-shadow: inset 0 0 0 1.5px var(--amber);
+}
+.fresh-stale {
+  background: var(--amber);
+  color: var(--ink);
+}
+.fresh-disconnected {
+  background: var(--red);
+  color: #fff;
+}
+.fresh-unavailable {
+  color: var(--quiet);
+  box-shadow: inset 0 0 0 1.5px #5d6a70;
+}
+
+/* Map */
+.start-map,
+.record-map {
+  height: 340px;
+}
+.incident-map,
+.incident-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+.incident-map {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.incident-map-canvas.leaflet-container {
+  background: #262e30;
+  font: inherit;
+}
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+}
+.is-picking .leaflet-container,
+.is-picking .leaflet-interactive {
+  cursor: crosshair;
+}
+.pin {
+  position: relative;
+  width: 34px;
+  height: 34px;
+}
+.pin-symbol {
+  position: absolute;
+  inset: 4px;
+  filter: drop-shadow(0 0 2px #000);
+}
+.pin-symbol svg,
+.symbol svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pin .body {
+  stroke: #fff;
+  stroke-width: 2;
+  fill: #2f9e5f;
+}
+.pin-drone .body {
+  fill: #1f7fd6;
+}
+.pin-drone .pin-symbol {
+  inset: 1px;
+}
+.pin-selected .body {
+  stroke-width: 4;
+}
+.pin-is-stale .body,
+.pin-is-disconnected .body,
+.pin-is-unavailable .body {
+  fill: #59646a;
+  stroke: var(--amber);
+  stroke-dasharray: 3 2;
+}
+.pin-is-disconnected .body {
+  stroke: var(--red);
+}
+.pin-label {
+  position: absolute;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px 1px;
+  background: #101416e0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.pin-label:empty,
+.pin-label[data-side='none'] {
+  visibility: hidden;
+}
+.pin-label[data-side='below'],
+.pin-label[data-side='above'] {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pin-label[data-side='below'],
+.pin-label[data-side='none'] {
+  top: 32px;
+}
+.pin-label[data-side='above'] {
+  bottom: 32px;
+}
+.pin-label[data-side='right'] {
+  left: 33px;
+  top: 8px;
+}
+.pin-label[data-side='left'] {
+  right: 33px;
+  top: 8px;
+}
+.pin-is-delayed .pin-label,
+.pin-is-stale .pin-label {
+  background: var(--amber);
+  color: var(--ink);
+}
+.pin-is-disconnected .pin-label {
+  background: var(--red);
+}
+.symbol {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+
+/* Live layout */
+.live {
+  height: 100dvh;
+  display: grid;
+  position: relative;
+  grid-template: auto auto 48px minmax(0, 1fr) / minmax(0, 1fr) 400px;
+  grid-template-areas: 'top top' 'note note' 'map tabs' 'map side';
+}
+.live-top {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.live-title {
+  min-width: 0;
+}
+.live h1 {
+  font-size: 20px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.live-title span {
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+.notices {
+  grid-area: note;
+}
+.invite {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  padding: 12px 16px;
+  background: var(--raised);
+}
+.invite .field {
+  flex: 1;
+  min-width: 0;
+}
+.live-map {
+  grid-area: map;
+  position: relative;
+  min-height: 0;
+}
+.map-tools {
+  position: absolute;
+  left: 12px;
+  bottom: 24px;
+  z-index: 500;
+  display: flex;
+}
+.live .map-tools button {
+  border-radius: 0;
+  border-color: var(--ink);
+  background: var(--raised);
+  margin-left: -1px;
+}
+.live .map-tools button.primary {
+  background: var(--text);
+}
+.map-form {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 500;
+  display: grid;
+  gap: 10px;
+  width: min(300px, calc(100% - 72px));
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.map-form p {
+  margin: 0;
+  font-weight: 650;
+}
+.live-tabs {
+  grid-area: tabs;
+  display: flex;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.live .live-tabs button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.live .live-tabs button[aria-pressed='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -3px var(--text);
+}
+.count {
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--ink);
+  font-size: 12px;
+}
+.live .live-tabs .phone-only {
+  display: none;
+}
+.live-panel {
+  grid-area: side;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+.live-panel h3 {
+  margin: 22px 0 4px;
+}
+.urgent-banner {
+  position: absolute;
+  z-index: 1000;
+  inset: 0 0 auto;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px;
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 0 0 100vmax #0009;
+}
+.urgent-banner strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.live .urgent-banner button {
+  min-height: 60px;
+  min-width: 104px;
+  background: #fff;
+  border-color: #fff;
+  color: #7c100a;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+/* Drone panel */
+.live-panel section > .chips {
+  margin-bottom: 16px;
+}
+.drone-data {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.drone-data h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 6px;
+}
+.drone-data dl {
+  margin: 0;
+}
+.drone-data dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+}
+.drone-data dt {
+  color: var(--quiet);
+}
+.drone-data dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.video {
+  position: relative;
+  margin: 12px 0;
+  background: #000;
+}
+.video figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 6px 0;
+  background: var(--panel);
+}
+.video figcaption button {
+  margin-left: auto;
+}
+.video video,
+.video-off {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.video-off {
+  display: grid;
+  place-items: center;
+  color: var(--quiet);
+  aspect-ratio: auto;
+  padding: 20px;
+  background: var(--raised);
+}
+.video-stale video,
+.video-disconnected video {
+  filter: grayscale(1) brightness(0.45);
+}
+.video-note {
+  position: absolute;
+  inset: auto 0 38%;
+  text-align: center;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+/* Lists */
+.people,
+.places,
+.feed {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.people li,
+.places li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.places li.on {
+  box-shadow:
+    -16px 0 0 var(--panel),
+    -20px 0 0 var(--text);
+}
+.messages {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.feed {
+  flex: 1;
+  margin: 0;
+}
+.feed li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.feed li.urgent {
+  border-left: 5px solid var(--red);
+  padding-left: 11px;
+}
+.feed li.sending {
+  color: var(--quiet);
+}
+.feed li.feed-end {
+  padding: 0;
+  border: 0;
+}
+.feed p {
+  margin: 2px 0;
+  font-size: 16px;
+}
+.composer {
+  position: sticky;
+  bottom: -16px;
+  display: grid;
+  gap: 8px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px 16px;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+}
+.composer .field {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.composer .primary {
+  margin-left: auto;
+  min-width: 96px;
+}
+.photo {
+  display: block;
+  max-width: 100%;
+  max-height: 280px;
+  margin: 6px 0;
+}
+.photo-missing {
+  padding: 24px;
+  margin: 6px 0;
+  text-align: center;
+  background: var(--raised);
+}
+.record table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.record th,
+.record td {
+  padding: 8px 8px 8px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.record th {
+  color: var(--quiet);
+  font-weight: 600;
+  font-size: 13px;
+}
+.record .row > input,
+.record .row > select {
+  flex: 1 1 200px;
+  width: auto !important;
+}
+
+@media (max-width: 800px) {
+  .live {
+    grid-template: auto auto 32dvh minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-template-areas: 'top' 'note' 'map' 'side' 'tabs';
+  }
+  .live.map-only {
+    grid-template-rows: auto auto minmax(0, 1fr) 0 auto;
+  }
+  .live.map-only .live-panel {
+    display: none;
+  }
+  .live-top {
+    padding: 8px 12px;
+    flex-wrap: nowrap;
+  }
+  .live-top .row {
+    flex-wrap: nowrap;
+  }
+  .live-top:has(.danger) {
+    flex-wrap: wrap;
+  }
+  .live-tabs {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .live .live-tabs button {
+    min-height: 54px;
+    font-size: 13px;
+  }
+  .live .live-tabs button[aria-pressed='true'] {
+    box-shadow: inset 0 3px var(--text);
+  }
+  .live .live-tabs .phone-only {
+    display: inline-flex;
+  }
+  .live-tabs .count {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+  }
+  .live-panel {
+    border: 0;
+  }
+  /* Typing on a phone: one tap to answer, and the details stay out of the way until needed. */
+  .composer .quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .live:not(.map-only) .map-tools button:last-child {
+    display: none;
+  }
+  .start-map {
+    height: 260px;
+  }
+}
+
+section[aria-label='Drones'] > .row {
+  margin-bottom: 16px;
+}
+
+/* On a phone, the conversation needs the map's space. The map is one tap away. */
+@media (max-width: 800px) {
+  .live:not(.map-only)[data-tab='messages'] {
+    grid-template-rows: auto auto 0 minmax(0, 1fr) auto;
+  }
+  .live:not(.map-only)[data-tab='messages'] .live-map {
+    visibility: hidden;
+  }
+}

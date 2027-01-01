@@ -1,4 +1,28 @@
-# FlytBase Cockpit
+# Live Incident Response
+
+A shared live map for everyone working an emergency. People join from a link, with no account, and see the
+same drones, people, hazards and messages. Built on FlytBase's Cockpit starter kit, described further down.
+
+```bash
+docker compose up --build -d
+```
+
+1. Open http://localhost:4010/incidents. The operator key is `operator` (set `OPERATOR_KEY` to change it).
+2. Start an incident and press **Invite**.
+3. Open the link in a private window to join as a second person.
+4. Fly a drone, or break something, from http://localhost:4000/dashboard.
+
+| Where | What |
+|---|---|
+| `protocol/src/incident.ts` | Shared types and the one freshness rule |
+| `backend/src/incident/` | Event log, access, live updates, video access |
+| `frontend/src/incident/` | The screens |
+
+Records are kept in a Docker volume. `docker compose down -v` deletes them.
+
+---
+
+# The starter kit: FlytBase Cockpit
 
 A small drone cockpit that runs on your laptop with one command. It has a live
 map with docks and drones, a telemetry panel, a video feed, and a simulator that

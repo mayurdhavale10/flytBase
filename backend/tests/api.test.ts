@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { io as ioc, type Socket } from 'socket.io-client';
@@ -18,6 +21,9 @@ beforeAll(async () => {
     videoRtspInternal: 'rtsp://localhost:8554',
     videoWhepPublicUrl: 'http://localhost:8889',
     videoSampleFiles: ['/samples/sample-1.mp4', '/samples/sample-2.mp4'],
+    videoWhepInternalUrl: 'http://127.0.0.1:1',
+    dataDir: mkdtempSync(join(tmpdir(), 'incident-')),
+    operatorKey: 'test',
   });
   await new Promise<void>((r) => app.httpServer.listen(0, r));
   const addr = app.httpServer.address();

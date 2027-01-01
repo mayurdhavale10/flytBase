@@ -10,6 +10,10 @@ import { SimClient } from './control/sim-client.js';
 import { VideoController } from './control/video.js';
 import { RetainedStore } from './socket/retained.js';
 import { attachSocket } from './socket/server.js';
+import { incidentRouter } from './incident/http.js';
+import { IncidentService } from './incident/service.js';
+import { attachIncidentSocket } from './incident/socket.js';
+import { VideoGate } from './incident/video-gate.js';
 
 export interface AppOptions {
   simSharedSecret: string;
@@ -20,6 +24,11 @@ export interface AppOptions {
   videoRtspInternal: string;
   videoWhepPublicUrl: string;
   videoSampleFiles: string[];
+  /** Where the backend itself reaches the WHEP endpoint. */
+  videoWhepInternalUrl: string;
+  /** Folder for incident records. */
+  dataDir: string;
+  operatorKey: string;
 }
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -30,6 +39,8 @@ export function createApp(opts: AppOptions) {
   const retained = new RetainedStore();
   const sim = new SimClient(opts.simUrl);
   const startedAt = Date.now();
+  const incidents = new IncidentService(opts.dataDir);
+  const videoGate = new VideoGate(opts.videoWhepInternalUrl);
   let simConnected = false;
   let faults: FaultController | undefined;
 
@@ -46,7 +57,9 @@ export function createApp(opts: AppOptions) {
     },
     onSimStatus: (connected) => {
       simConnected = connected;
+      incidents.simulator(connected);
     },
+    incidents,
     faults: () => faults,
   });
 
@@ -91,11 +104,20 @@ export function createApp(opts: AppOptions) {
     }
   });
 
+  attachIncidentSocket(hub.io, incidents, videoGate, () => faults?.socketRefused() ?? false);
+  app.use('/api', incidentRouter(incidents, videoGate, opts.operatorKey));
+  // Keep injected faults in the record.
+  app.use('/api/control/fault', (req, res, next) => {
+    res.on('finish', () => {
+      if (req.method !== 'GET' && res.statusCode < 400) incidents.fault(req.method === 'POST' ? 'injected' : 'cleared', JSON.stringify(req.body ?? {}));
+    });
+    next();
+  });
   app.use('/api/control', controlRouter(sim, video, faults));
 
   app.get('/dashboard', (_req, res) => res.sendFile(join(publicDir, 'dashboard.html')));
   app.use('/dashboard', express.static(publicDir));
   app.get('/', (_req, res) => res.redirect('/dashboard'));
 
-  return { app, httpServer, io: hub.io, publish: hub.publish, sim, video, retained, faults };
+  return { app, httpServer, io: hub.io, publish: hub.publish, sim, video, retained, faults, incidents };
 }

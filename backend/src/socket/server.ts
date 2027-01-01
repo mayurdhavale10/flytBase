@@ -1,9 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
-import { CLIENT_EVENTS, SIM_EVENTS } from '@cockpit/protocol';
+import { CLIENT_EVENTS, INCIDENT_NAMESPACE, SIM_EVENTS } from '@cockpit/protocol';
 import type { Command, CommandAck, PublishMessage } from '@cockpit/protocol';
 import type { RetainedStore } from './retained.js';
 import type { FaultController } from '../control/faults.js';
+import type { IncidentService } from '../incident/service.js';
 
 export interface SocketDeps {
   simSharedSecret: string;
@@ -13,6 +14,7 @@ export interface SocketDeps {
   onSimStatus: (connected: boolean) => void;
   /** Set after construction so the controller can kick sockets through the hub. */
   faults?: () => FaultController | undefined;
+  incidents?: IncidentService;
 }
 
 export interface SocketHub {
@@ -24,15 +26,21 @@ export interface SocketHub {
 
 export function attachSocket(httpServer: HttpServer, deps: SocketDeps): SocketHub {
   const origin = deps.corsOrigin.includes('*') ? '*' : deps.corsOrigin;
-  const io = new Server(httpServer, { cors: { origin } });
+  // Short ping times, so a phone that loses signal shows as disconnected within seconds.
+  const io = new Server(httpServer, { cors: { origin }, pingInterval: 5000, pingTimeout: 8000 });
 
   const faults = () => deps.faults?.();
 
   const publish = (msg: PublishMessage) => {
     const f = faults();
+    // Stamped before faults, so an injected delay is visible as lateness.
+    const live = deps.incidents?.ingest(msg.topic, msg.payload) ?? null;
     if (f?.shouldDrop(msg.topic)) return;
     if (!msg.topic.endsWith('/alerts')) deps.retained.set(msg.topic, msg.payload);
-    const emit = () => io.of('/').to(msg.topic).emit(msg.topic, msg.payload);
+    const emit = () => {
+      io.of('/').to(msg.topic).emit(msg.topic, msg.payload);
+      if (live) deps.incidents?.deliver(live);
+    };
     const delay = f?.delayFor() ?? 0;
     if (delay > 0) setTimeout(emit, delay);
     else emit();
@@ -81,7 +89,10 @@ export function attachSocket(httpServer: HttpServer, deps: SocketDeps): SocketHu
   return {
     io,
     publish,
-    kickClients: () => io.of('/').disconnectSockets(true),
+    kickClients: () => {
+      io.of('/').disconnectSockets(true);
+      io.of(INCIDENT_NAMESPACE).disconnectSockets(true);
+    },
     kickSimulator: () => sim.disconnectSockets(true),
   };
 }
