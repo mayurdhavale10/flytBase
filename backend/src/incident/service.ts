@@ -62,6 +62,10 @@ interface Live {
   drones: Set<string>;
   /** Everyone who ever joined; false once they have left. */
   people: Map<string, boolean>;
+  /** What each of them is called now. */
+  names: Map<string, string>;
+  /** Those who have not said who they are. */
+  guests: Set<string>;
   places: Map<string, Place>;
   messages: Map<string, Message>;
   media: Map<string, { owner: string; type: string }>;
@@ -155,13 +159,10 @@ export class IncidentService {
     return { incidentId: log.incidentId, participantId, sessionToken, joinToken };
   }
 
-  previewJoin(token: string): { title: string } {
-    return { title: this.byJoinToken(token).title };
-  }
-
   join(req: JoinRequest): SessionGrant {
     const live = this.byJoinToken(req?.token);
-    const name = text(req.name, 60, 'name_required');
+    const guest = req.name === undefined;
+    const name = guest ? freeName(live, 'Guest') : text(req.name, 60, 'name_required');
     const role = typeof req.role === 'string' ? req.role.trim().slice(0, 60) : '';
     const requestId = text(req.requestId, 100, 'request_id_required');
     const incidentId = live.log.incidentId;
@@ -169,15 +170,21 @@ export class IncidentService {
     const existing = live.log.secrets.participants.find((p) => p.requestId === sha(requestId));
     if (existing) {
       if (!existing.active) throw new IncidentError('left_incident', 403);
-      // Same request again (double click, lost response): same person, fresh session.
+      // Same device again (link opened twice, lost response): same person, one more session.
       const sessionToken = newToken();
+      existing.olderSessions = [existing.sessionHash, ...(existing.olderSessions ?? [])].slice(0, 4);
       existing.sessionHash = sha(sessionToken);
       live.log.saveSecrets();
       return { incidentId, participantId: existing.participantId, sessionToken };
     }
     const participantId = `p-${randomUUID()}`;
     const sessionToken = this.grant(live, participantId, requestId);
-    this.append(live, participantId, 'participant.joined', { participantId, name, role });
+    this.append(live, participantId, 'participant.joined', {
+      participantId,
+      name,
+      role,
+      ...(guest ? { guest } : {}),
+    });
     return { incidentId, participantId, sessionToken };
   }
 
@@ -187,7 +194,9 @@ export class IncidentService {
     const hash = sha(token);
     for (const live of this.incidents.values()) {
       if (live.log.ended && !bug('end-keeps-access')) continue;
-      const p = live.log.secrets.participants.find((s) => s.active && s.sessionHash === hash);
+      const p = live.log.secrets.participants.find(
+        (s) => s.active && (s.sessionHash === hash || s.olderSessions?.includes(hash)),
+      );
       if (p) return { incidentId: live.log.incidentId, participantId: p.participantId };
     }
     return null;
@@ -281,7 +290,21 @@ export class IncidentService {
     const findSeq = (type: IncidentEventType, field: string) =>
       live.log.events.find((e) => e.type === type && (e.data as Record<string, unknown>)[field] === newId)!.seq;
 
+    // Anyone with the link may watch; whoever adds something must be known in the record.
+    if (live.guests.has(me) && ['place.add', 'message.send', 'photo.share'].includes(a.type))
+      throw new IncidentError('say_who_you_are');
+
     switch (a.type) {
+      case 'identify': {
+        const role = text(a.role, 60, 'role_required');
+        const was = live.names.get(me)!;
+        const name = a.name?.trim()
+          ? text(a.name, 60, 'name_required')
+          : isNumbered(was, role)
+            ? was
+            : freeName(live, role);
+        return this.append(live, me, 'participant.identified', { participantId: me, name, role, was }).seq;
+      }
       case 'place.add': {
         if (live.places.has(newId)) return findSeq('place.added', 'placeId');
         if (a.kind !== 'point' && a.kind !== 'area') throw new IncidentError('invalid_place');
@@ -535,6 +558,8 @@ export class IncidentService {
       owner: '',
       drones: new Set(),
       people: new Map(),
+      names: new Map(),
+      guests: new Set(),
       places: new Map(),
       messages: new Map(),
       media: new Map(),
@@ -561,6 +586,12 @@ export class IncidentService {
         break;
       case 'participant.joined':
         live.people.set(e.data.participantId, true);
+        live.names.set(e.data.participantId, e.data.name);
+        if (e.data.guest) live.guests.add(e.data.participantId);
+        break;
+      case 'participant.identified':
+        live.names.set(e.data.participantId, e.data.name);
+        live.guests.delete(e.data.participantId);
         break;
       case 'participant.left':
         live.people.set(e.data.participantId, false);
@@ -691,6 +722,16 @@ function misattribute(events: IncidentEvent[]): IncidentEvent[] {
     previous = e.actor;
     return { ...e, actor };
   });
+}
+
+const isNumbered = (name: string, word: string) => name.startsWith(`${word} `) && /^\d+$/.test(name.slice(word.length + 1));
+
+/** "Fire 1", "Fire 2"…: the first number nobody in this incident has now. */
+function freeName(live: Live, word: string): string {
+  const taken = new Set(live.names.values());
+  let n = 1;
+  while (taken.has(`${word} ${n}`)) n++;
+  return `${word} ${n}`;
 }
 
 function category(v: unknown) {

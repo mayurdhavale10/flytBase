@@ -9,7 +9,7 @@ docker compose up --build -d
 
 1. Open http://localhost:4010/incidents. The operator key is `operator` (set `OPERATOR_KEY` to change it).
 2. Start an incident and press **Invite**.
-3. Open the link in a private window to join as a second person.
+3. Open the link in a private window to be a second person. Nothing to fill in: it asks who you are when you first send or mark something.
 4. Fly a drone, or break something, from http://localhost:4000/dashboard.
 
 | Where | What |

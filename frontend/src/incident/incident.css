@@ -819,3 +819,27 @@ section[aria-label='Drones'] > .row {
     z-index: 5;
   }
 }
+
+/* "Who are you?": big targets, because people wear gloves. */
+.who {
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.who::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.who-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.6rem;
+  margin: 0.8rem 0;
+}
+.who-roles button {
+  min-height: 3.5rem;
+  font-weight: 600;
+}

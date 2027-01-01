@@ -1,8 +1,12 @@
 import { expect, promise, test } from '../../lib/people';
 
 test(
-  'Joining with an impatient double tap makes one person, not two',
-  promise({ level: 1, area: 'End-to-end', rule: 'One person is shown once, to everybody, whatever they tap.' }),
+  'Opening the link twice makes one person, not two',
+  promise({
+    level: 1,
+    area: 'End-to-end',
+    rule: 'One person is shown once, to everybody, however often they open the link.',
+  }),
   async ({ scene }) => {
     const asha = await scene.start();
     const ravi = await scene.join('Ravi', 'phone', { role: 'Fire', twice: true });
@@ -39,11 +43,14 @@ test(
       const tab = await ravi.ctx.newPage();
       await ravi.page.close();
       await tab.goto(scene.link);
-      await tab.getByRole('button', { name: 'Continue as Ravi' }).click();
       await expect(tab.getByRole('button', { name: 'Leave' })).toBeVisible();
     });
     await asha.open('People');
     await expect(asha.page.getByRole('heading', { name: '2 in the incident' })).toBeVisible();
+    await expect(
+      asha.page.getByRole('list', { name: 'People in the incident' }).getByText('Ravi', { exact: true }),
+      'and he is still called Ravi',
+    ).toHaveCount(1);
   },
 );
 
@@ -62,7 +69,11 @@ test(
     await asha.say('Nobody enters the north side', { urgent: true });
     await ravi.say('Hose is on the east wall');
     await expect(asha.messages().getByText('Hose is on the east wall')).toBeVisible();
-    const meera = await scene.join('Meera', 'tablet', { role: 'Medical' });
+    const meera = await scene.arrive('Meera', 'tablet');
+    await test.step('Meera opens the link and only watches', async () => {
+      await meera.page.goto(scene.link);
+      await expect(meera.button('Leave')).toBeVisible();
+    });
     await expect(
       meera.page.getByRole('list', { name: 'Marked places' }).getByText('Gas cylinder'),
       'the hazard marked before Meera joined must be in her list',

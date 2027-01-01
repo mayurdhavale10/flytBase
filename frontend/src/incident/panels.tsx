@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { act, personFreshness, serverNow, useLive } from './live';
+import { act, isGuest, personFreshness, serverNow, useLive } from './live';
 import { api, session } from './api';
 import { Field, Fresh, PhotoView } from './bits';
 import {
@@ -18,6 +18,7 @@ import {
 import { PLACE_SYMBOL } from './symbols';
 import { emptyDraft, ui, useUi } from './ui';
 import { warnings } from './DronePanel';
+import { asSomebody } from './WhoAreYou';
 
 const NOT_MOVED_MS = 10 * 60_000;
 
@@ -42,7 +43,7 @@ export function PeoplePanel() {
                 {p.id === s.me && ' (you)'}
                 {p.id === s.state.owner && ', Owner'}
                 <div className="hint">
-                  {p.role || 'No role given'}, {p.connected ? 'Connected' : 'Lost connection'}
+                  {p.guest ? 'Only watching so far' : p.role || 'No role given'}, {p.connected ? 'Connected' : 'Lost connection'}
                 </div>
                 <div>
                   Location <Fresh state={personFreshness(s, p.id)} age={pos ? ago(now - pos.value.at) : undefined} />
@@ -50,6 +51,11 @@ export function PeoplePanel() {
                 {still && <div className="warn">Has not moved for {ago(now - p.movedAt!).replace(' ago', '')}</div>}
               </div>
               <div className="links">
+                {p.id === s.me && !iOwn && (
+                  <button type="button" onClick={() => useUi.setState({ asking: () => undefined })}>
+                    {p.guest ? 'Say who you are' : 'Change'}
+                  </button>
+                )}
                 {pos && (
                   <button
                     type="button"
@@ -132,8 +138,10 @@ export function MessagesPanel() {
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!canSend) return;
-    void act({ type: 'message.send', text: draft.text, to, urgent: draft.urgent, ref: draft.ref });
-    useUi.setState({ draft: emptyDraft });
+    asSomebody(() => {
+      void act({ type: 'message.send', text: draft.text, to, urgent: draft.urgent, ref: draft.ref });
+      useUi.setState({ draft: emptyDraft });
+    });
   };
   const photo = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -302,6 +310,12 @@ export function MessagesPanel() {
               accept="image/*"
               capture="environment"
               disabled={photoBusy}
+              onClick={(e) => {
+                if (!isGuest()) return;
+                e.preventDefault();
+                const input = e.currentTarget;
+                asSomebody(() => input.click());
+              }}
               onChange={(e) => void photo(e)}
             />
           </label>
@@ -408,7 +422,10 @@ export function SummaryPanel() {
     .slice(-3)
     .reverse();
   const roles = new Map<string, number>();
-  for (const p of people) roles.set(p.role || 'No role', (roles.get(p.role || 'No role') ?? 0) + 1);
+  for (const p of people) {
+    const r = p.guest ? 'watching' : p.role || 'No role';
+    roles.set(r, (roles.get(r) ?? 0) + 1);
+  }
   const key = s.state.events
     .filter((e) => !isRoutine(e))
     .slice(-6)

@@ -55,7 +55,9 @@ export interface EventDataMap {
   'incident.moved': { location: GeoPoint };
   'incident.ended': Record<string, never>;
   'incident.owner_changed': { from: string; to: string };
-  'participant.joined': { participantId: string; name: string; role: string };
+  /** A guest opened the link and has not said who they are yet: they can watch, not contribute. */
+  'participant.joined': { participantId: string; name: string; role: string; guest?: boolean };
+  'participant.identified': { participantId: string; name: string; role: string; was: string };
   'participant.left': { participantId: string };
   'participant.connected': { participantId: string };
   'participant.disconnected': { participantId: string };
@@ -115,6 +117,8 @@ export type IncidentAction =
   | { type: 'incident.transfer'; to: string }
   | { type: 'incident.end' }
   | { type: 'drone.attach'; droneId: string }
+  /** Without a name the server gives one, such as "Fire 2". */
+  | { type: 'identify'; role: string; name?: string }
   | { type: 'leave' };
 
 /** `actionId` is chosen by the client; repeating it never creates a second event. */
@@ -175,7 +179,8 @@ export interface StartIncidentRequest {
 }
 export interface JoinRequest {
   token: string;
-  name: string;
+  /** Left out = watch as a guest, and say who you are later. */
+  name?: string;
   role?: string;
   /** Repeating a join with the same id returns the same participant. */
   requestId: string;

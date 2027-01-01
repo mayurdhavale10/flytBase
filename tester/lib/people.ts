@@ -209,16 +209,20 @@ export class Scene {
     o: { role?: string; at?: Geo; twice?: boolean } = {},
   ): Promise<Person> {
     return base.step(
-      `${name} opens the link on a ${device} and joins${o.twice ? ', tapping Join twice' : ''}`,
+      `${name} opens the link on a ${device} and says who they are${o.twice ? ', then opens the link again' : ''}`,
       async () => {
         const p = await this.arrive(name, device, o.at);
         await p.page.goto(this.link);
-        await p.page.getByLabel('Your name').fill(name);
-        if (o.role) await p.page.getByLabel(/Your role/).selectOption(o.role);
+        await expect(p.button('Leave'), 'opening the link is enough to be in').toBeVisible();
+        await p.button('Say who you are').click();
+        await p.page.getByLabel(/Your name/).fill(name);
         if (!o.at) await p.page.getByLabel(/Share my location/).uncheck();
-        if (o.twice) await p.button('Join').dblclick();
-        else await p.button('Join').click();
-        await expect(p.button('Leave')).toBeVisible();
+        await p.button(o.role ?? 'Other').click();
+        await expect(p.button('Say who you are')).toHaveCount(0);
+        if (o.twice) {
+          await p.page.goto(this.link);
+          await expect(p.button('Leave')).toBeVisible();
+        }
         return p;
       },
     );

@@ -24,6 +24,8 @@ interface UiStore {
   placeId: string | null;
   focus: { point: GeoPoint; n: number } | null;
   draft: Draft;
+  /** The "Who are you?" question is open; runs once it is answered. */
+  asking: (() => void) | null;
 }
 const initial: UiStore = {
   tab: 'summary',
@@ -33,6 +35,7 @@ const initial: UiStore = {
   placeId: null,
   focus: null,
   draft: emptyDraft,
+  asking: null,
 };
 export const useUi = create<UiStore>(() => initial);
 export const ui = {

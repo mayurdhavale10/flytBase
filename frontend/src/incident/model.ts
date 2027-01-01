@@ -5,6 +5,8 @@ export interface Person {
   id: string;
   name: string;
   role: string;
+  /** Has not said who they are yet. */
+  guest: boolean;
   joinedAt: number;
   leftAt: number | null;
   connected: boolean;
@@ -123,12 +125,16 @@ export function applyEvents(before: IncidentState, events: IncidentEvent[]): Inc
           id: e.data.participantId,
           name: e.data.name,
           role: e.data.role,
+          guest: e.data.guest === true,
           joinedAt: e.at,
           leftAt: null,
           connected: false,
           movedAt: null,
           location: null,
         };
+        break;
+      case 'participant.identified':
+        person(e.data.participantId, { name: e.data.name, role: e.data.role, guest: false });
         break;
       case 'participant.left':
         person(e.data.participantId, { leftAt: e.at, connected: false });
@@ -272,6 +278,8 @@ export function describe(e: IncidentEvent, s: IncidentState, droneNames?: Record
       return `${n(e.data.from)} handed over to ${n(e.data.to)}`;
     case 'participant.joined':
       return `${e.data.name}${e.data.role ? ` (${e.data.role})` : ''} joined`;
+    case 'participant.identified':
+      return `${e.data.was} is ${e.data.name === e.data.was ? '' : `${e.data.name}, `}${e.data.role}`;
     case 'participant.left':
       return `${n(e.data.participantId)} left`;
     case 'participant.connected':

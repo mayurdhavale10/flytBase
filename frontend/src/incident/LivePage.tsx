@@ -6,10 +6,11 @@ import { inviteLink, operatorKey, session, type StoredSession } from './api';
 import { Field, useTick } from './bits';
 import { DronePanel } from './DronePanel';
 import { IncidentMap } from './IncidentMap';
-import { act, connectLive, personFreshness, serverNow, telemetryFreshness, useLive } from './live';
+import { act, connectLive, personFreshness, serverNow, telemetryFreshness, useLive, isGuest } from './live';
 import { CATEGORY_LABEL, ago, clockTime, duration, nameOf } from './model';
 import { LogPanel, MessagesPanel, PeoplePanel, SummaryPanel, UrgentBanner } from './panels';
 import { ui, useUi, type Tab } from './ui';
+import { WhoAreYou, asSomebody } from './WhoAreYou';
 import './incident.css';
 
 const TABS: [Tab, string][] = [
@@ -166,6 +167,14 @@ function Incident({ who }: { who: StoredSession }) {
             <strong>Drone data is disconnected.</strong> Drone positions are old. People and messages still work.
           </p>
         )}
+        {isGuest(s) && (
+          <p className="notice guest">
+            You are watching as {s.state.people[s.me].name}.{' '}
+            <button type="button" className="small" onClick={() => asSomebody(() => undefined)}>
+              Say who you are
+            </button>
+          </p>
+        )}
         {s.locationProblem && <p className="notice">{s.locationProblem}</p>}
         {s.error && (
           <p className="error" role="alert">
@@ -178,6 +187,7 @@ function Incident({ who }: { who: StoredSession }) {
         {inviting && <Invite joinToken={who.joinToken} />}
       </div>
       <UrgentBanner />
+      <WhoAreYou />
       <div className="live-map">
         <IncidentMap
           incident={s.state.location}
@@ -196,11 +206,14 @@ function Incident({ who }: { who: StoredSession }) {
             <button
               type="button"
               className="primary"
-              onClick={() => ui.mode({ type: 'draw', kind: 'point', points: [] })}
+              onClick={() => asSomebody(() => ui.mode({ type: 'draw', kind: 'point', points: [] }))}
             >
               Mark a place
             </button>
-            <button type="button" onClick={() => ui.mode({ type: 'draw', kind: 'area', points: [] })}>
+            <button
+              type="button"
+              onClick={() => asSomebody(() => ui.mode({ type: 'draw', kind: 'area', points: [] }))}
+            >
               Mark an area
             </button>
             {s.state.location && (

@@ -6,6 +6,8 @@ import type { EventDataMap, IncidentEvent, IncidentEventType } from '@cockpit/pr
 export interface ParticipantSecret {
   participantId: string;
   sessionHash: string;
+  /** The same person in other tabs, newest first. */
+  olderSessions?: string[];
   /** The join request that created it, so a repeated join finds it again. */
   requestId: string;
   active: boolean;

@@ -85,6 +85,12 @@ export function act(action: IncidentAction): Promise<ActResult> {
   return current ? current.act(action) : Promise.resolve({ ok: false, error: 'no_access' });
 }
 
+/** Watching needs no name. This is true until somebody has answered "Who are you?", or the answer is on its way. */
+export const isGuest = (s: LiveStore = useLive.getState()) =>
+  !!s.state.people[s.me]?.guest && !s.pending.some((p) => p.action.type === 'identify');
+/** Turns sharing my position with the others on or off. */
+export const setSharing = (on: boolean) => current?.setSharing(on);
+
 class LiveConnection {
   private socket: Socket;
   private stopped = false;
@@ -94,6 +100,7 @@ class LiveConnection {
   private failedPings = 0;
   private bestRtt = Infinity;
   private outboxKey: string;
+  private sharing: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly who: StoredSession) {
     this.outboxKey = `${OUTBOX}:${who.participantId}`;
@@ -138,6 +145,17 @@ class LiveConnection {
     for (const t of this.timers) clearInterval(t);
     this.socket.removeAllListeners();
     this.socket.disconnect();
+  }
+
+  setSharing(on: boolean): void {
+    this.who.shareLocation = on;
+    session.set(this.who);
+    if (on && !this.sharing) this.shareLocation();
+    if (!on && this.sharing) {
+      clearInterval(this.sharing);
+      this.sharing = null;
+      useLive.setState({ locationProblem: null });
+    }
   }
 
   act(action: IncidentAction): Promise<ActResult> {
@@ -327,7 +345,8 @@ class LiveConnection {
       );
     };
     ask();
-    this.timers.push(setInterval(ask, LOCATION_MS));
+    this.sharing = setInterval(ask, LOCATION_MS);
+    this.timers.push(this.sharing);
   }
 }
 

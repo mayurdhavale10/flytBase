@@ -11,7 +11,8 @@ import { config } from '../config';
 const MESSAGES: Record<string, string> = {
   invalid_link: 'This link is not valid. Ask the person who sent it for a new one.',
   incident_ended: 'This incident has ended.',
-  left_incident: 'You left this incident. Join again with your name.',
+  left_incident: 'You left this incident.',
+  say_who_you_are: 'Say who you are first. Others need to know who this is from.',
   name_required: 'Enter a name.',
   title_required: 'Enter a title.',
   operator_only: 'That operator key is not correct.',
@@ -58,7 +59,6 @@ export const api = {
   start: (key: string, body: StartIncidentRequest) => json<StartIncidentResponse>('/incidents', op(key), body),
   list: (key: string) => json<{ incidents: IncidentSummary[] }>('/incidents', op(key)),
   record: (key: string, id: string) => json<IncidentRecord>(`/incidents/${id}/record`, op(key)),
-  preview: (token: string) => json<{ title: string }>('/join/preview', {}, { token }),
   join: (body: JoinRequest) => json<SessionGrant>('/join', {}, body),
   upload: async (s: SessionGrant, photo: Blob) =>
     (await (

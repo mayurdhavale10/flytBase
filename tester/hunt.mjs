@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const BUGS = {
-  'join-twice': [1, 'A double tap on Join creates two people'],
+  'join-twice': [1, 'Opening the link twice creates two people'],
   'send-covered': [1, 'On phones the tab bar covers the Send button'],
   'false-sent': [1, 'A message written offline looks sent but is lost'],
   'video-label-only': [2, 'Choosing another drone changes the name but not the picture'],

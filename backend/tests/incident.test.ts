@@ -141,9 +141,6 @@ describe('bringing people in', () => {
       .expect(401);
     await request(base).post('/api/join').send({ token: 'guess', name: 'x', requestId: '1' }).expect(404);
     await request(base).post('/api/join').send({ token: i.incidentId, name: 'x', requestId: '1' }).expect(404);
-    expect((await request(base).post('/api/join/preview').send({ token: i.joinToken })).body).toEqual({
-      title: 'Warehouse fire',
-    });
   });
 
   it('joins once when the same request arrives twice', async () => {
@@ -180,6 +177,55 @@ describe('bringing people in', () => {
       .set('content-type', 'application/sdp')
       .send('o')
       .expect(403);
+  });
+});
+
+describe('opening the link without a name', () => {
+  const openLink = async (token: string, requestId: string) =>
+    (await request(base).post('/api/join').send({ token, requestId }).expect(201)).body as SessionGrant;
+  const say: IncidentAction = { type: 'message.send', text: 'Hose is ready', to: 'all' };
+
+  it('lets a guest watch, and asks who they are before they add anything', async () => {
+    const i = await startIncident();
+    const guest = await open(await openLink(i.joinToken, 'g1'));
+    expect(JSON.stringify(guest.snapshot.events)).toContain('Guest 1');
+    expect(await act(guest, say)).toEqual({ ok: false, error: 'say_who_you_are' });
+    const place = { type: 'place.add', kind: 'point', category: 'hazard', label: 'x', points: [AT] } as const;
+    expect(await act(guest, { ...place, points: [...place.points] })).toEqual({ ok: false, error: 'say_who_you_are' });
+    expect((await act(guest, { type: 'identify', role: 'Fire' })).ok).toBe(true);
+    expect((await act(guest, say)).ok).toBe(true);
+  });
+
+  it('numbers people with the same role, and keeps a typed name', async () => {
+    const i = await startIncident();
+    const people = await Promise.all(['g1', 'g2', 'g3'].map((r) => openLink(i.joinToken, r)));
+    const [one, two, three] = await Promise.all(people.map((p) => open(p)));
+    await act(one, { type: 'identify', role: 'Fire' });
+    await act(two, { type: 'identify', role: 'Fire' });
+    await act(three, { type: 'identify', role: 'Fire', name: ' Meera ' });
+    await act(one, { type: 'identify', role: 'Fire' });
+    const names = (await record(i.incidentId)).events
+      .filter((e: IncidentEvent) => e.type === 'participant.identified')
+      .map((e: IncidentEvent) => (e.data as { name: string }).name);
+    expect(names).toEqual(['Fire 1', 'Fire 2', 'Meera', 'Fire 1']);
+  });
+
+  it('keeps one person, and both tabs working, when the link is opened twice', async () => {
+    const i = await startIncident();
+    const first = await openLink(i.joinToken, 'same');
+    const second = await openLink(i.joinToken, 'same');
+    expect(second.participantId).toBe(first.participantId);
+    await open(first);
+    await open(second);
+    expect((await record(i.incidentId)).summary.participants).toBe(2);
+  });
+
+  it('still knows who is a guest after a restart', async () => {
+    const i = await startIncident();
+    const guest = await openLink(i.joinToken, 'g1');
+    await shutdown();
+    await boot();
+    expect(await act(await open(guest), say)).toEqual({ ok: false, error: 'say_who_you_are' });
   });
 });
 

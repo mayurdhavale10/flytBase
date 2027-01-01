@@ -49,10 +49,6 @@ export function incidentRouter(service: IncidentService, video: VideoGate, opera
   );
 
   r.post(
-    '/join/preview',
-    handle((req, res) => res.json(service.previewJoin(req.body?.token))),
-  );
-  r.post(
     '/join',
     handle((req, res) => res.status(201).json(service.join(req.body))),
   );

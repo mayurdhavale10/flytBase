@@ -2,12 +2,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, promise, test, type Device, type Person, type Tab } from '../../lib/people';
 
 /** Every control in the section must be reachable with a finger: scroll to it, then see what is really on top. */
-async function covered(p: Person): Promise<string[]> {
-  return p.page.evaluate(() => {
+async function covered(p: Person, inside = 'body'): Promise<string[]> {
+  return p.page.evaluate((inside) => {
     const bad: string[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(
-      'button, select, textarea, input:not([type=file]), a[href]',
-    )) {
+    for (const el of document
+      .querySelector(inside)!
+      .querySelectorAll<HTMLElement>('button, select, textarea, input:not([type=file]), a[href]')) {
       if (el.closest('.incident-map') || !el.checkVisibility({ visibilityProperty: true })) continue;
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const r = el.getBoundingClientRect();
@@ -19,7 +19,7 @@ async function covered(p: Person): Promise<string[]> {
         );
     }
     return bad;
-  });
+  }, inside);
 }
 
 for (const device of ['smallPhone', 'phone', 'sideways', 'tablet', 'laptop'] as Device[])
@@ -34,6 +34,12 @@ for (const device of ['smallPhone', 'phone', 'sideways', 'tablet', 'laptop'] as 
       await scene.start();
       const ravi = await scene.join('Ravi', device);
       await scene.join('Meera', 'phone');
+      await test.step(`“Who are you?” on ${device}`, async () => {
+        await ravi.open('People');
+        await ravi.button('Change').click();
+        expect(await covered(ravi, 'dialog'), 'controls that cannot be tapped in “Who are you?”').toEqual([]);
+        await ravi.button('Not now').click();
+      });
       for (const tab of ['Summary', 'Drones', 'People', 'Messages', 'History'] as Tab[])
         await test.step(`${tab} on ${device}`, async () => {
           await ravi.open(tab);
@@ -69,34 +75,46 @@ test(
     const meera = await scene.arrive('Meera', 'phone');
     await meera.page.goto(scene.link);
     await expect(meera.page.getByRole('heading', { name: scene.title })).toBeVisible();
-    await scan(meera, 'the join page');
-    await test.step('Meera joins using only the keyboard', async () => {
-      await expect(meera.page.getByLabel('Your name')).toBeFocused();
-      await meera.page.keyboard.type('Meera');
+    await test.step('Meera says who she is using only the keyboard', async () => {
+      await meera.button('Say who you are').focus();
       await meera.page.keyboard.press('Enter');
-      await expect(meera.button('Leave')).toBeVisible();
+      await expect(meera.button('Fire'), 'the first answer must be ready to press').toBeFocused();
+      await scan(meera, 'the “Who are you?” question');
+      await meera.page.keyboard.press('Enter');
+      await expect(meera.button('Say who you are')).toHaveCount(0);
     });
   },
 );
 
 test(
-  'A stranger gets from the link to the live view in three actions',
+  'A stranger sees the incident just by opening the link',
   promise({
     level: 3,
     area: 'Usability',
-    rule: 'Link, name, Join. No account, no install, and on arrival it says what is going on.',
+    rule: 'The link is enough to watch. One tap says who you are before the first message.',
   }),
   async ({ scene }) => {
-    await scene.start();
+    const asha = await scene.start();
     const ravi = await scene.arrive('Ravi', 'phone');
     const t = Date.now();
     await ravi.page.goto(scene.link);
-    await expect(ravi.page.getByLabel('Your name'), 'the name box must be waiting for typing').toBeFocused();
-    await ravi.page.keyboard.type('Ravi');
-    await ravi.button('Join').click();
     await expect(ravi.page.getByRole('heading', { name: scene.title })).toBeVisible();
     await expect(ravi.page.getByRole('heading', { name: 'Right now' })).toBeVisible();
     await expect(ravi.page.getByText(/Owner:\s*Asha/)).toBeVisible();
     expect(Date.now() - t, 'milliseconds from opening the link to seeing the incident').toBeLessThan(8000);
+    await test.step('He sends a message, and is asked who he is only then', async () => {
+      await ravi.say('Hose is ready');
+      await expect(ravi.page.getByRole('dialog', { name: 'Who are you?' })).toBeVisible();
+      await ravi.button('Fire').click();
+      await expect(
+        ravi.messages().getByText('Hose is ready'),
+        'the message goes out without typing it again',
+      ).toHaveCount(1);
+      await asha.open('Messages');
+      await expect(
+        asha.messages().getByRole('listitem').filter({ hasText: 'Hose is ready' }),
+        'Asha must see who it is from',
+      ).toContainText('Fire 1');
+    });
   },
 );
