@@ -194,7 +194,10 @@
   };
   $('sim-start').onclick = () => act('sim start', 'POST', '/api/control/sim', { action: 'start' });
   $('sim-stop').onclick = () => act('sim stop', 'POST', '/api/control/sim', { action: 'stop' });
-  $('sim-reset').onclick = () => act('sim reset', 'POST', '/api/control/sim', { action: 'reset' });
+  // Reset also stops the simulator, and a stopped drone cannot take off or report its new position, so start it again.
+  $('sim-reset').onclick = async () => {
+    if (await act('sim reset', 'POST', '/api/control/sim', { action: 'reset' })) $('sim-start').click();
+  };
   $('speed-apply').onclick = () => act('speed', 'POST', '/api/control/sim', { action: 'start', speed: parseFloat($('speed').value) || 1 });
   $('video-all-start').onclick = () => act('video start all', 'POST', '/api/control/video', { action: 'start' });
   $('video-all-stop').onclick = () => act('video stop all', 'POST', '/api/control/video', { action: 'stop' });
