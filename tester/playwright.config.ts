@@ -19,7 +19,14 @@ export default defineConfig({
     baseURL: process.env.APP_URL ?? 'http://localhost:4010',
     actionTimeout: 8_000,
     trace: 'off',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    launchOptions: {
+      args: [
+        '--autoplay-policy=no-user-gesture-required',
+        // A screen recorder can hold the graphics chip's video unit. Chrome then hangs for 10 s on any video call.
+        '--disable-accelerated-video-decode',
+        '--disable-accelerated-video-encode',
+      ],
+    },
   },
   projects: [
     { name: 'calm', testDir: 'tests/calm', fullyParallel: true },

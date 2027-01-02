@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Blind test</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#16201d;--soft:#55625d;--line:#d5dbd8;--teal:#0b5f58;--red:#b3261e;--green:#1b6e3c}
+*{box-sizing:border-box}body{font:18px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);margin:0;background:#f5f7f6}
+main{max-width:1060px;margin:0 auto;padding:36px 24px 80px}h1{font-size:34px;line-height:1.2;margin:0 0 6px}h2{font-size:22px;margin:0 0 10px}
+p{margin:0 0 12px}.soft{color:var(--soft)}section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:24px;margin-top:20px}
+button{font:600 20px "Segoe UI",system-ui;color:#fff;background:var(--teal);border:0;border-radius:8px;padding:14px 26px;cursor:pointer}button:hover{background:#084a45}button:focus-visible,a:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+code{font:15px Consolas,monospace;overflow-wrap:anywhere}.clock{font-size:54px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.verdict{font-size:58px;font-weight:700;line-height:1.1;margin:0}.BROKEN{color:var(--red)}.HEALTHY{color:var(--green)}
+.find{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}.why{border-left:4px solid var(--red);padding-left:12px}
+ol{margin:0 0 12px;padding-left:24px}.screens{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}figure{margin:0}img{max-height:340px;max-width:100%;border:1px solid var(--line);display:block}figcaption{color:var(--soft);font-size:15px}
+.env{background:#fff8e6;border-color:#e0b84a}.big{font-size:28px;font-weight:600;line-height:1.3}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}a{color:var(--teal)}[hidden]{display:none}
+</style>
+<main>
+<h1>Can the tester find a bug nobody told it about?</h1>
+<p class="soft">One of 14 bugs, or none, is switched on in secret. The tester is told nothing and checks the whole product.</p>
+<section id="go"><button id="start">Hide a bug and test</button> <p id="fail" class="why" style="margin-top:14px;white-space:pre-wrap" role="alert" hidden></p></section>
+<section id="busy" aria-live="off" hidden><h2>Testing the whole product</h2><p class="clock" id="clock">0:00</p>
+<p>Real browsers are being used as the operator, the responders and a latecomer. This usually takes 3 to 4 minutes.</p>
+<p class="soft">Sealed envelope: <code id="seal"></code><br>The name of the bug is locked in this code before the test starts, so it cannot be changed later.</p></section>
+<div id="done" hidden>
+<section aria-live="polite"><p class="soft" style="margin:0">The tester says</p><p class="verdict" id="verdict"></p><p id="sum"></p><div id="found"></div><p id="more" hidden></p><a id="report" target="_blank">Open the full report</a></section>
+<section class="env"><h2>The envelope</h2><div id="shut"><p>Only the server knows what was hidden.</p><button id="open">Open the envelope</button></div>
+<div id="opened" hidden><p class="soft" style="margin:0">What was hidden</p><p class="big" id="secret"></p><p id="right"></p><p class="soft" id="proof"></p></div></section></div>
+<section id="trial" hidden><h2 id="score"></h2><table><thead><tr><th>Hidden</th><th>Tester said</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table></section>
+</main>
+<script>
+const $=(i)=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const post=(p)=>fetch(p,{method:'POST',headers:{'x-show':'1'}}).then((r)=>r.json());
+let shown='';
+async function show(s){
+  $('go').hidden=s.status==='running';$('busy').hidden=s.status!=='running';$('done').hidden=s.status!=='done';
+  $('fail').hidden=s.status!=='failed';$('fail').textContent=s.why??'';$('start').textContent=s.status==='done'?'Hide another bug and test':'Hide a bug and test';
+  if(s.status==='running'){const t=Math.max(0,Math.floor(((s.now??Date.now())-s.startedAt)/1000));$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');$('seal').textContent=s.seal??'…'}
+  const key=s.status+(s.seal??'')+!!s.secret;if(s.status!=='done'||key===shown){if(s.status!=='done')shown='';return}shown=key;
+  $('verdict').textContent=s.verdict;$('verdict').className='verdict '+s.verdict;
+  $('sum').textContent=s.found.length?`${s.found.length} of ${s.checked} promises broken, in ${s.seconds} seconds. Each one failed twice, in two separate incidents.`:`All ${s.checked} promises kept, in ${s.seconds} seconds.`;
+  $('found').replaceChildren(...s.found.slice(0,2).map((f)=>{const d=el('div',null,'find');d.append(el('h2','Broken promise: '+f.rule),el('p',f.why,'why'),el('p','What people did','soft'));
+    const o=el('ol');o.append(...f.steps.filter((x)=>/^[✓✗]/.test(x)).map((x)=>el('li',x)));d.append(o);const g=el('div',null,'screens');
+    g.append(...f.screens.map((x)=>{const q=el('figure'),i=el('img');i.src=x.src;i.alt=x.who;q.append(i,el('figcaption',x.who));return q}));d.append(g);return d}));
+  $('more').hidden=s.found.length<3;$('more').textContent=`${s.found.length-2} more in the full report.`;$('report').href=s.report;
+  $('shut').hidden=!!s.secret;$('opened').hidden=!s.secret;
+  if(s.secret){$('secret').textContent=s.secret.id==='none'?'No bug at all':s.secret.name;$('right').textContent=s.secret.right?(s.secret.id==='none'?'Correct: the product was healthy.':'Correct: the product was broken, and the tester noticed.'):'The tester was wrong this time.';
+    const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.secret.id+':'+s.secret.nonce)))].map((b)=>b.toString(16).padStart(2,'0')).join('');
+    $('proof').textContent=h===s.seal?'This name matches the code that was sealed before the test.':'This name does NOT match the sealed code.'}
+}
+$('start').onclick=async()=>{$('start').disabled=true;try{await show(await post('/start'))}finally{$('start').disabled=false}};$('open').onclick=async()=>show(await post('/open'));
+const tick=async()=>{try{await show(await(await fetch('/state')).json())}catch{$('go').hidden=false;$('fail').hidden=false;$('fail').textContent='This page lost its server. Run: node demo/show.mjs'}setTimeout(tick,1000)};tick();
+fetch('/trial').then((r)=>r.json()).then((t)=>{if(!t.length)return;const b=t.filter((r)=>!r.healthy),h=t.filter((r)=>r.healthy);$('trial').hidden=false;
+  $('score').textContent=`The full trial: ${b.filter((r)=>r.right).length} of ${b.length} bugs found, ${h.filter((r)=>!r.right).length} false alarms in ${h.length} healthy rounds`;
+  $('rows').replaceChildren(...t.map((r)=>{const w=el('tr');w.append(el('td',r.healthy?'No bug':r.hidden.replace(/^L(\d): /,'Level $1: ')),el('td',r.verdict,r.verdict),el('td',r.seconds+' s'));return w}))});
+</script></html>
