@@ -45,6 +45,8 @@ export interface LiveStore {
   pending: PendingAction[];
   error: string | null;
   locationProblem: string | null;
+  /** How long the others had no new position from me, shown when I come back to the page. */
+  unseenFor: number | null;
 }
 
 const initial = (): LiveStore => ({
@@ -60,6 +62,7 @@ const initial = (): LiveStore => ({
   pending: [],
   error: null,
   locationProblem: null,
+  unseenFor: null,
 });
 export const useLive = create<LiveStore>(() => initial());
 export const serverNow = (s: { clockOffset: number } = useLive.getState()) => Date.now() + s.clockOffset;
@@ -67,6 +70,7 @@ export const serverNow = (s: { clockOffset: number } = useLive.getState()) => Da
 const PING_MS = 2000;
 const PING_TIMEOUT_MS = 4000;
 const LOCATION_MS = 2000;
+const UNSEEN_MS = 10_000;
 const RETRY_MS = 1000;
 const OUTBOX = 'incident-outbox';
 
@@ -100,6 +104,7 @@ class LiveConnection {
   private failedPings = 0;
   private bestRtt = Infinity;
   private outboxKey: string;
+  private lastSharedAt = 0;
   private sharing: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly who: StoredSession) {
@@ -137,15 +142,24 @@ class LiveConnection {
       else this.retryIfInactive();
     });
     this.timers.push(setInterval(() => void this.ping(), PING_MS));
+    document.addEventListener('visibilitychange', this.cameBack);
     if (who.shareLocation) this.shareLocation();
   }
 
   stop(): void {
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
+    document.removeEventListener('visibilitychange', this.cameBack);
     this.socket.removeAllListeners();
     this.socket.disconnect();
   }
+
+  /** Browsers stop giving a position while the page is hidden. The person must know that nobody saw them move. */
+  private cameBack = (): void => {
+    const gap = Date.now() - this.lastSharedAt;
+    if (document.visibilityState === 'visible' && this.sharing && this.lastSharedAt && gap > UNSEEN_MS)
+      useLive.setState({ unseenFor: gap });
+  };
 
   setSharing(on: boolean): void {
     this.who.shareLocation = on;
@@ -326,6 +340,7 @@ class LiveConnection {
           busy = false;
           if (this.stopped) return;
           if (useLive.getState().locationProblem) useLive.setState({ locationProblem: null });
+          this.lastSharedAt = Date.now();
           this.socket.volatile.emit('position', {
             location: { latitude: coords.latitude, longitude: coords.longitude },
             accuracy: coords.accuracy,

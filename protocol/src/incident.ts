@@ -81,6 +81,8 @@ export interface EventDataMap {
   'drone.location': { droneId: string; location: GeoPoint; height: number | null };
   'drone.video': { droneId: string; enabled: boolean };
   'simulator.connection': { connected: boolean };
+  /** This service stopped while people were connected. `lastAt` is the last entry before the gap. */
+  'service.restarted': { lastAt: number };
   'simulator.fault': { action: string; detail: string };
 }
 

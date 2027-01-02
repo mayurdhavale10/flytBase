@@ -4,6 +4,8 @@ import { bug } from './lab';
 export interface Person {
   id: string;
   name: string;
+  /** Every name they had and the event it began with, so the record can use the one of that moment. */
+  names: { seq: number; name: string }[];
   role: string;
   /** Has not said who they are yet. */
   guest: boolean;
@@ -53,6 +55,8 @@ export interface DroneHistory {
 export interface IncidentState {
   title: string;
   location: GeoPoint | null;
+  /** Where the incident was before it moved, oldest first. */
+  earlier: { point: GeoPoint; until: number }[];
   startedAt: number;
   endedAt: number | null;
   owner: string;
@@ -67,6 +71,7 @@ export interface IncidentState {
 export const emptyState = (): IncidentState => ({
   title: '',
   location: null,
+  earlier: [],
   startedAt: 0,
   endedAt: null,
   owner: '',
@@ -112,6 +117,7 @@ export function applyEvents(before: IncidentState, events: IncidentEvent[]): Inc
         for (const id of e.data.droneIds) drone(id, {});
         break;
       case 'incident.moved':
+        if (s.location) s.earlier = [...s.earlier, { point: s.location, until: e.at }];
         s.location = e.data.location;
         break;
       case 'incident.ended':
@@ -124,6 +130,7 @@ export function applyEvents(before: IncidentState, events: IncidentEvent[]): Inc
         s.people[e.data.participantId] = {
           id: e.data.participantId,
           name: e.data.name,
+          names: [{ seq: e.seq, name: e.data.name }],
           role: e.data.role,
           guest: e.data.guest === true,
           joinedAt: e.at,
@@ -134,7 +141,12 @@ export function applyEvents(before: IncidentState, events: IncidentEvent[]): Inc
         };
         break;
       case 'participant.identified':
-        person(e.data.participantId, { name: e.data.name, role: e.data.role, guest: false });
+        person(e.data.participantId, {
+          name: e.data.name,
+          names: [...(s.people[e.data.participantId]?.names ?? []), { seq: e.seq, name: e.data.name }],
+          role: e.data.role,
+          guest: false,
+        });
         break;
       case 'participant.left':
         person(e.data.participantId, { leftAt: e.at, connected: false });
@@ -264,7 +276,7 @@ export function refText(s: IncidentState, ref: ContextRef | undefined, droneName
 
 /** One sentence per event, readable without having been there. */
 export function describe(e: IncidentEvent, s: IncidentState, droneNames?: Record<string, string>): string {
-  const n = (id: string) => nameOf(s, id, droneNames);
+  const n = (id: string) => s.people[id]?.names.filter((x) => x.seq <= e.seq).at(-1)?.name ?? nameOf(s, id, droneNames);
   const about = (ref?: ContextRef) => (ref ? ` (about ${refText(s, ref, droneNames)})` : '');
   const label = (id: string) => s.places[id]?.label ?? 'a place';
   switch (e.type) {
@@ -279,7 +291,7 @@ export function describe(e: IncidentEvent, s: IncidentState, droneNames?: Record
     case 'participant.joined':
       return `${e.data.name}${e.data.role ? ` (${e.data.role})` : ''} joined`;
     case 'participant.identified':
-      return `${e.data.was} is ${e.data.name === e.data.was ? '' : `${e.data.name}, `}${e.data.role}`;
+      return `${e.data.was} is now ${e.data.name}${e.data.name.startsWith(e.data.role) ? '' : `, ${e.data.role}`}`;
     case 'participant.left':
       return `${n(e.data.participantId)} left`;
     case 'participant.connected':
@@ -291,11 +303,13 @@ export function describe(e: IncidentEvent, s: IncidentState, droneNames?: Record
     case 'place.added':
       return `${n(e.actor)} marked ${CATEGORY_LABEL[e.data.category].toLowerCase()} “${e.data.label}”`;
     case 'place.updated':
+      if (e.data.label && e.data.category)
+        return `${n(e.actor)} corrected a marked place to ${CATEGORY_LABEL[e.data.category].toLowerCase()} “${e.data.label}”`;
       return `${n(e.actor)} changed ${e.data.points ? 'the boundary or position of ' : ''}“${e.data.label ?? label(e.data.placeId)}”`;
     case 'place.removed':
       return `${n(e.actor)} removed “${label(e.data.placeId)}”`;
     case 'message.sent':
-      return `${n(e.actor)} to ${e.data.to === 'all' ? 'everyone' : e.data.to.map(n).join(', ')}: “${e.data.text}”${about(e.data.ref)}`;
+      return `${n(e.actor)} to ${e.data.to === 'all' ? 'everyone' : e.data.to.map(n).join(', ')}: “${e.data.text}”${e.data.urgent ? ' (urgent)' : ''}${about(e.data.ref)}`;
     case 'message.acked':
       return `${n(e.data.participantId)} ${e.data.level === 'seen' ? 'saw' : 'received'} the message “${s.messages.find((m) => m.id === e.data.messageId)?.text ?? ''}”`;
     case 'photo.shared':
@@ -310,6 +324,8 @@ export function describe(e: IncidentEvent, s: IncidentState, droneNames?: Record
       return `${n(e.data.droneId)} was at ${coords(e.data.location)}${e.data.height === null ? '' : `, ${Math.round(e.data.height)} m up`}`;
     case 'drone.video':
       return `${n(e.data.droneId)} video turned ${e.data.enabled ? 'on' : 'off'}`;
+    case 'service.restarted':
+      return `The system stopped and was started again. The last entry before that was at ${clockTime(e.data.lastAt)}`;
     case 'simulator.connection':
       return e.data.connected ? 'Drone data source connected' : 'Drone data source lost';
     case 'simulator.fault':

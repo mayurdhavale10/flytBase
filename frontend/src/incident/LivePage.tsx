@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { PLACE_CATEGORIES, type GeoPoint, type PlaceCategory } from '@cockpit/protocol';
 import { bug } from './lab';
-import { inviteLink, operatorKey, session, type StoredSession } from './api';
+import { inviteLink, joinAsSomebodyElse, operatorKey, session, type StoredSession } from './api';
 import { Field, useTick } from './bits';
 import { DronePanel } from './DronePanel';
 import { IncidentMap } from './IncidentMap';
@@ -65,8 +65,18 @@ function Incident({ who }: { who: StoredSession }) {
   const s = useLive();
   const { tab, mapOnly, mode, droneId, focus } = useUi();
   const [inviting, setInviting] = useState(false);
+  const [back, setBack] = useState(!!who.back);
+  useEffect(keepScreenOn, []);
   const now = serverNow(s);
   const iOwn = s.state.owner === s.me;
+  const self = s.state.people[s.me];
+  // "Police 1" already says the role; "Ravi" does not.
+  const you = self && (self.role && !self.name.startsWith(self.role) ? `${self.name}, ${self.role}` : self.name);
+  useEffect(() => {
+    const before = document.title;
+    if (you) document.title = `${you} | ${s.state.title}`;
+    return () => void (document.title = before);
+  }, [you, s.state.title]);
   const unread = s.state.messages.filter((m) => m.sender !== s.me && !m.seen.includes(s.me)).length;
 
   const drones = Object.keys(s.state.drones).flatMap((id) => {
@@ -117,6 +127,7 @@ function Incident({ who }: { who: StoredSession }) {
       <header className="live-top">
         <div className="live-title">
           <h1>{s.state.title}</h1>
+          {you && !self.guest && <span className="you">You are {you}</span>}
           <span role="timer" aria-label="Time since the incident started">
             {s.connected ? 'Live for' : 'Offline, running for'} {duration(now - s.state.startedAt)}
           </span>
@@ -175,6 +186,32 @@ function Incident({ who }: { who: StoredSession }) {
             </button>
           </p>
         )}
+        {back && !isGuest(s) && (
+          <p className="notice">
+            Welcome back. You are {s.state.people[s.me]?.name}, as before on this device.{' '}
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                session.set({ ...session.get()!, back: false });
+                setBack(false);
+              }}
+            >
+              OK
+            </button>{' '}
+            <button type="button" className="small" onClick={joinAsSomebodyElse}>
+              I am somebody else
+            </button>
+          </p>
+        )}
+        {s.unseenFor !== null && (
+          <p className="notice" role="status">
+            This page was hidden, so the others saw no new position from you for {duration(s.unseenFor)}.{' '}
+            <button type="button" className="small" onClick={() => useLive.setState({ unseenFor: null })}>
+              OK
+            </button>
+          </p>
+        )}
         {s.locationProblem && <p className="notice">{s.locationProblem}</p>}
         {s.error && (
           <p className="error" role="alert">
@@ -191,6 +228,7 @@ function Incident({ who }: { who: StoredSession }) {
       <div className="live-map">
         <IncidentMap
           incident={s.state.location}
+          earlier={s.state.earlier}
           drones={drones}
           people={people}
           places={places}
@@ -201,6 +239,11 @@ function Incident({ who }: { who: StoredSession }) {
           onDrone={(id) => useUi.setState({ droneId: id, tab: 'drones', mapOnly: false })}
           onPlace={(id) => useUi.setState({ placeId: id, tab: 'summary', mapOnly: false })}
         />
+        {(mode.type === 'move-incident' || (mode.type === 'draw' && mode.points.length === 0)) && (
+          <p className="tap-here">
+            {mode.type === 'draw' && mode.kind === 'area' ? 'Tap the first corner here' : 'Tap the spot here'}
+          </p>
+        )}
         {mode.type === 'browse' ? (
           <div className="map-tools">
             <button
@@ -210,10 +253,7 @@ function Incident({ who }: { who: StoredSession }) {
             >
               Mark a place
             </button>
-            <button
-              type="button"
-              onClick={() => asSomebody(() => ui.mode({ type: 'draw', kind: 'area', points: [] }))}
-            >
+            <button type="button" onClick={() => asSomebody(() => ui.mode({ type: 'draw', kind: 'area', points: [] }))}>
               Mark an area
             </button>
             {s.state.location && (
@@ -279,6 +319,9 @@ function PlaceForm() {
   const area = mode.kind === 'area';
   const chosen = category ?? (area ? 'no-go' : 'hazard');
   const ready = area ? mode.points.length >= 3 : mode.points.length === 1;
+  // No button until it can work: a grey one was taken for a box to type in.
+  const left = 3 - mode.points.length;
+  const missing = area ? `Tap ${left} more corner${left === 1 ? '' : 's'}` : 'Now tap the map';
   const set = (points: GeoPoint[]) => useUi.setState({ mode: { ...mode, points } });
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -335,9 +378,13 @@ function PlaceForm() {
         <button type="button" onClick={() => ui.mode({ type: 'browse' })}>
           Cancel
         </button>
-        <button className="primary" disabled={!ready}>
-          {mode.placeId ? 'Save change' : 'Add for everyone'}
-        </button>
+        {ready ? (
+          <button className="primary">{mode.placeId ? 'Save change' : 'Add for everyone'}</button>
+        ) : (
+          <span className="missing" role="status">
+            {missing}
+          </span>
+        )}
       </div>
     </form>
   );
@@ -356,6 +403,27 @@ function Invite({ joinToken }: { joinToken: string }) {
       </button>
     </div>
   );
+}
+
+/** A phone that goes dark stops sharing its location and showing warnings. Not every browser allows this. */
+function keepScreenOn(): () => void {
+  let lock: WakeLockSentinel | null = null;
+  let gone = false;
+  const ask = () => {
+    // The browser lets go of it whenever the page is hidden, so ask again on return.
+    if (gone || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+    navigator.wakeLock.request('screen').then(
+      (l) => (gone ? void l.release() : (lock = l)),
+      () => undefined, // refused, for example on a nearly empty battery
+    );
+  };
+  ask();
+  document.addEventListener('visibilitychange', ask);
+  return () => {
+    gone = true;
+    document.removeEventListener('visibilitychange', ask);
+    void lock?.release();
+  };
 }
 
 /** Deliberate bug: coordinates shortened "to save data", up to about 75 m off. */

@@ -117,7 +117,8 @@ export function StartPage() {
                   <Link to={`/record/${i.id}`}>{i.title}</Link>
                   <span className="hint">
                     {' '}
-                    {new Date(i.startedAt).toLocaleDateString()} {clockTime(i.startedAt)}, {i.participants} people,{' '}
+                    {new Date(i.startedAt).toLocaleDateString()} {clockTime(i.startedAt)}, {i.participants}{' '}
+                    {i.participants === 1 ? 'person' : 'people'},{' '}
                     {i.endedAt ? `closed after ${duration(i.endedAt - i.startedAt)}` : 'still live'}
                   </span>
                 </li>

@@ -93,3 +93,34 @@ test(
     ).toBeVisible();
   },
 );
+
+test(
+  'Two people can share one browser without becoming one person',
+  promise({
+    level: 3,
+    area: 'State and persistence',
+    rule: 'The app says who this device was, and lets somebody else join as themselves.',
+  }),
+  async ({ scene }) => {
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi', 'tablet', { role: 'Fire' });
+    const tab = await ravi.ctx.newPage();
+    await tab.goto(scene.link);
+    await expect(tab.getByText('Welcome back. You are Ravi')).toBeVisible();
+    await tab.getByRole('button', { name: 'I am somebody else' }).click();
+    await expect(tab.getByText(/You are watching as Guest/)).toBeVisible();
+    await tab.getByRole('button', { name: 'Say who you are' }).click();
+    await tab.getByLabel(/Share my location/).uncheck();
+    await tab.getByRole('button', { name: 'Police', exact: true }).click();
+    await expect(tab.getByText('You are Police 1', { exact: true }), 'each window says whose it is').toBeVisible();
+    await expect(ravi.page.getByText('You are Ravi, Fire', { exact: true })).toBeVisible();
+    expect(await tab.title(), 'and so does its tab').toContain('Police 1');
+    await asha.open('People');
+    const people = asha.page.getByRole('list', { name: 'People in the incident' });
+    await expect(people.getByText('Ravi', { exact: true })).toHaveCount(1);
+    await expect(people.getByText('Police 1', { exact: true })).toHaveCount(1);
+    await ravi.say('Still Ravi here');
+    await asha.open('Messages');
+    await expect(asha.messages().getByRole('listitem').filter({ hasText: 'Still Ravi here' })).toContainText('Ravi');
+  },
+);

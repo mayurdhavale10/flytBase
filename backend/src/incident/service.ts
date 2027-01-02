@@ -64,6 +64,8 @@ interface Live {
   people: Map<string, boolean>;
   /** What each of them is called now. */
   names: Map<string, string>;
+  /** Every name ever used here. A number is never given to a second person, or the history would mix them up. */
+  usedNames: Set<string>;
   /** Those who have not said who they are. */
   guests: Set<string>;
   places: Map<string, Place>;
@@ -130,6 +132,8 @@ export class IncidentService {
         if (e.type === 'participant.connected') online.add(e.data.participantId);
         if (e.type === 'participant.disconnected' || e.type === 'participant.left') online.delete(e.data.participantId);
       }
+      // The record must show its own gap, or it looks as if everybody lost connection by chance.
+      if (online.size > 0) this.append(live, 'system', 'service.restarted', { lastAt: log.events.at(-1)!.at });
       for (const participantId of online) this.append(live, 'system', 'participant.disconnected', { participantId });
     }
   }
@@ -559,6 +563,7 @@ export class IncidentService {
       drones: new Set(),
       people: new Map(),
       names: new Map(),
+      usedNames: new Set(),
       guests: new Set(),
       places: new Map(),
       messages: new Map(),
@@ -587,10 +592,12 @@ export class IncidentService {
       case 'participant.joined':
         live.people.set(e.data.participantId, true);
         live.names.set(e.data.participantId, e.data.name);
+        live.usedNames.add(e.data.name);
         if (e.data.guest) live.guests.add(e.data.participantId);
         break;
       case 'participant.identified':
         live.names.set(e.data.participantId, e.data.name);
+        live.usedNames.add(e.data.name);
         live.guests.delete(e.data.participantId);
         break;
       case 'participant.left':
@@ -726,11 +733,10 @@ function misattribute(events: IncidentEvent[]): IncidentEvent[] {
 
 const isNumbered = (name: string, word: string) => name.startsWith(`${word} `) && /^\d+$/.test(name.slice(word.length + 1));
 
-/** "Fire 1", "Fire 2"…: the first number nobody in this incident has now. */
+/** "Fire 1", "Fire 2"…: the first number nobody in this incident has ever had. */
 function freeName(live: Live, word: string): string {
-  const taken = new Set(live.names.values());
   let n = 1;
-  while (taken.has(`${word} ${n}`)) n++;
+  while (live.usedNames.has(`${word} ${n}`)) n++;
   return `${word} ${n}`;
 }
 

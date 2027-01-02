@@ -116,3 +116,32 @@ test(
     );
   },
 );
+
+test(
+  'A page the browser put to sleep catches up by itself when it is opened again',
+  promise({
+    level: 3,
+    area: 'Network and recovery',
+    rule: 'Others see that the person is gone; on return the page reconnects within 10 seconds and shows what was missed.',
+  }),
+  async ({ scene }) => {
+    const asha = await scene.start();
+    const ravi = await scene.join('Ravi');
+    await ravi.open('Messages');
+    const chrome = await ravi.ctx.newCDPSession(ravi.page);
+    await test.step('Ravi’s browser suspends the page, as it can with one left in the background', async () => {
+      // Chrome's own "frozen" command leaves the timers of a visible page running, so stop its script instead.
+      await chrome.send('Debugger.enable');
+      await chrome.send('Debugger.pause');
+      await asha.open('People');
+      await expect(
+        asha.page.getByRole('list', { name: 'People in the incident' }).getByText(/Lost connection/),
+        'Asha must see that Ravi is gone',
+      ).toBeVisible({ timeout: 20_000 });
+      await asha.say('Roof is coming down');
+    });
+    await chrome.send('Debugger.disable');
+    await expect(ravi.messages().getByText('Roof is coming down')).toHaveCount(1, { timeout: 10_000 });
+    await expect(ravi.page.getByText('You are disconnected.')).toHaveCount(0);
+  },
+);

@@ -332,6 +332,10 @@ time {
   height: 100%;
   overflow: visible;
 }
+.pin-past .pin-symbol {
+  opacity: 0.55;
+  filter: grayscale(0.7);
+}
 .pin .body {
   stroke: #fff;
   stroke-width: 2;
@@ -437,7 +441,17 @@ time {
 }
 .live-title span {
   font-variant-numeric: tabular-nums;
+  display: inline-block;
   color: var(--quiet);
+}
+.live-title .you {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: var(--text);
+  color: var(--ink);
+  font-weight: 700;
 }
 .notices {
   grid-area: note;
@@ -842,4 +856,42 @@ section[aria-label='Drones'] > .row {
 .who-roles button {
   min-height: 3.5rem;
   font-weight: 600;
+}
+.edit-place {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+.missing {
+  color: var(--amber);
+  font-weight: 700;
+}
+/* Taps go through it to the map. */
+.tap-here {
+  position: absolute;
+  z-index: 900;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 3px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Small screens: below the form. Held sideways there is no room, and the form says it too. */
+@media (max-width: 800px) {
+  .tap-here {
+    top: auto;
+    bottom: 36px;
+  }
+}
+@media (max-height: 500px) {
+  .tap-here {
+    display: none;
+  }
 }

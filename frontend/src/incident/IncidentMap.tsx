@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { Freshness, GeoPoint } from '@cockpit/protocol';
 import { config } from '../config';
 import { FRESH_LABEL } from './bits';
-import { CATEGORY_LABEL, type Place } from './model';
+import { CATEGORY_LABEL, clockTime, type IncidentState, type Place } from './model';
 import { CORNER_SYMBOL, DRONE_SYMBOL, PERSON_SYMBOL, PLACE_SYMBOL } from './symbols';
 
 export interface MapDrone {
@@ -24,6 +24,8 @@ export interface MapPerson {
 }
 export interface MapProps {
   incident: GeoPoint | null;
+  /** Where it was before, so a move can be seen and not only read. */
+  earlier?: IncidentState['earlier'];
   drones: MapDrone[];
   people: MapPerson[];
   places: Place[];
@@ -156,6 +158,11 @@ export function IncidentMap(props: MapProps) {
     map.current.setView(at(props.incident), 16);
   }, [props.incident]);
   useEffect(() => {
+    // Leaflet has no public setting for this.
+    const drag = (map.current?.dragging as unknown as { _draggable?: L.Draggable })._draggable;
+    if (drag) L.setOptions(drag, { clickTolerance: props.picking ? SLIP.picking : SLIP.browsing });
+  }, [props.picking]);
+  useEffect(() => {
     if (props.focus)
       map.current?.setView(at(props.focus.point), Math.max(map.current.getZoom(), 17), { animate: false });
   }, [props.focus]);
@@ -218,6 +225,20 @@ export function IncidentMap(props: MapProps) {
       layers.current.set(key, { layer, look });
     };
 
+    const earlier = props.earlier ?? [];
+    if (props.incident && earlier.length > 0)
+      shape('incident-path', [...earlier.map((p) => p.point), props.incident], '#e5342b', false);
+    earlier.forEach((p, i) =>
+      marker(
+        `incident-was:${i}`,
+        p.point,
+        `The incident was here until ${clockTime(p.until)}`,
+        () => pin('pin-place pin-past', PLACE_SYMBOL.incident, `Until ${clockTime(p.until)}`),
+        '',
+        undefined,
+        -200,
+      ),
+    );
     if (props.incident)
       marker(
         'incident',
@@ -292,4 +313,6 @@ export function IncidentMap(props: MapProps) {
     </div>
   );
 }
+/** How far a finger or mouse may slip and still count as a tap, in pixels. Leaflet allows 3, too few for gloves. */
+const SLIP = { browsing: 3, picking: 15 };
 const avg = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;

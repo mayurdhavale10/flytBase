@@ -208,6 +208,8 @@ describe('opening the link without a name', () => {
       .filter((e: IncidentEvent) => e.type === 'participant.identified')
       .map((e: IncidentEvent) => (e.data as { name: string }).name);
     expect(names).toEqual(['Fire 1', 'Fire 2', 'Meera', 'Fire 1']);
+    const later = await open(await openLink(i.joinToken, 'g4'));
+    expect(JSON.stringify(later.snapshot.events)).toContain('Guest 4');
   });
 
   it('keeps one person, and both tabs working, when the link is opened twice', async () => {
@@ -258,6 +260,22 @@ describe('contributing', () => {
     expect(r.events.filter((e: IncidentEvent) => e.type === 'place.added')).toHaveLength(1);
     expect(r.intact).toBe(true);
     expect(r.events.some((e: IncidentEvent) => e.type === 'participant.disconnected')).toBe(true);
+  });
+
+  it('shows its own gap in the record after a crash', async () => {
+    const i = await startIncident();
+    await open(i);
+    await shutdown();
+    // A crash leaves no goodbye: drop what an orderly stop wrote at the end.
+    const file = join(dataDir, i.incidentId, 'events.jsonl');
+    const lines = readFileSync(file, 'utf8').trim().split('\n');
+    while (!lines.at(-1)!.includes('participant.connected')) lines.pop();
+    writeFileSync(file, `${lines.join('\n')}\n`);
+    await boot();
+    const { events, intact } = await record(i.incidentId);
+    expect(events.slice(-2).map((e: IncidentEvent) => e.type)).toEqual(['service.restarted', 'participant.disconnected']);
+    expect(events.at(-2).data.lastAt).toBe(JSON.parse(lines.at(-1)!).at);
+    expect(intact).toBe(true);
   });
 
   it('sends a private message only to its recipient, and keeps it in the record', async () => {

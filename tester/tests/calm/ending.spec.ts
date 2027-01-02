@@ -44,6 +44,8 @@ test(
       await meera.page.goto('about:blank');
       await meera.page.goto(scene.link);
       await expect(meera.page.getByRole('alert')).toContainText('has ended');
+      await ravi.page.reload();
+      await expect(ravi.page.getByRole('heading', { name: 'You are not in an incident' })).toBeVisible();
     });
   },
 );
@@ -122,12 +124,23 @@ test(
       await expect(p.messages().getByText('Not sent yet')).toHaveCount(0);
       did.push([p.name, text]);
     }
+    await asha.say('Everybody out', { urgent: true });
+    await expect(asha.messages().getByText('Not sent yet')).toHaveCount(0);
     await asha.button('End incident').click();
     await asha.page.getByRole('link', { name: /incidents and records/ }).click();
     await asha.page.getByRole('link', { name: scene.title }).click();
     await expect(asha.page.getByText('nothing has been changed')).toBeVisible();
     const lines = await asha.page.getByRole('list', { name: 'Timeline' }).getByRole('listitem').allInnerTexts();
-    const said = lines.filter((l) => l.includes(' to everyone: ')).map((l) => l.replace(/^[\d:]+\s+/, ''));
+    expect(lines.join('\n'), 'before he said who he is, he was a guest').toMatch(/Guest 1 connected|Guest 1 joined/);
+    expect(
+      lines.filter((l) => /Ravi (joined|connected)/.test(l)),
+      'nobody has a name before they gave it',
+    ).toEqual([]);
+    expect(lines.join('\n'), 'an urgent order is marked as urgent').toContain('“Everybody out” (urgent)');
+    const said = lines
+      .filter((l) => !l.includes('(urgent)'))
+      .filter((l) => l.includes(' to everyone: '))
+      .map((l) => l.replace(/^[\d:]+\s+/, ''));
     expect(said, 'who said what, in order').toEqual(did.map(([n, t]) => `${n} to everyone: “${t}”`));
     await expect(
       asha.page.getByRole('button', { name: /edit|delete|remove|change/i }),

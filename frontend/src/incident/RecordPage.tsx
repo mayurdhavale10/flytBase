@@ -108,6 +108,7 @@ export function RecordPage() {
         <div className="record-map">
           <IncidentMap
             incident={then.location}
+            earlier={then.earlier}
             places={Object.values(then.places)}
             people={Object.values(then.people).flatMap((p) =>
               p.location && p.leftAt === null

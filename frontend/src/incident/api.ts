@@ -90,6 +90,8 @@ export const api = {
 export interface StoredSession extends SessionGrant {
   joinToken: string;
   shareLocation: boolean;
+  /** This device was already somebody here when the link was opened again. */
+  back?: boolean;
 }
 const SESSION = 'incident-session';
 const OPERATOR = 'incident-operator-key';
@@ -104,6 +106,16 @@ export const operatorKey = {
   clear: () => sessionStorage.removeItem(OPERATOR),
 };
 export const inviteLink = (joinToken: string) => `${window.location.origin}/join#${joinToken}`;
+/** This device's id in an incident, so that opening the link again never makes a second "you". */
+export const deviceKey = (joinToken: string) => `incident-me:${joinToken}`;
+/** For a shared tablet, or a second person in the same browser: forget who this was and open the link afresh. */
+export function joinAsSomebodyElse(): void {
+  const s = session.get();
+  if (!s) return;
+  localStorage.removeItem(deviceKey(s.joinToken));
+  session.clear();
+  window.location.assign(inviteLink(s.joinToken));
+}
 /** randomUUID only exists on secure pages; phones on a local network may not have one. */
 export const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');

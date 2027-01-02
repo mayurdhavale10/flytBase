@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { session } from './api';
+import { joinAsSomebodyElse, session } from './api';
 import { Field } from './bits';
 import { act, isGuest, setSharing, useLive } from './live';
 import { useUi } from './ui';
@@ -44,9 +44,7 @@ function Sheet({ then }: { then: () => void }) {
   return (
     <dialog ref={dialog} className="who" aria-labelledby="who-title" onClose={close}>
       <h2 id="who-title">Who are you?</h2>
-      <p>
-        {me?.guest ? 'One tap is enough.' : `You are ${me?.name}.`} Others see it next to what you send and mark.
-      </p>
+      <p>{me?.guest ? 'One tap is enough.' : `You are ${me?.name}.`} Others see it next to what you send and mark.</p>
       <div className="who-roles">
         {ROLES.map((r) => (
           <button key={r} type="button" onClick={() => choose(r)}>
@@ -61,10 +59,19 @@ function Sheet({ then }: { then: () => void }) {
       <Field label="Your name (optional, before you tap)">
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" />
       </Field>
-      <p className="hint">Everything said and shared here is kept in the incident record, including private messages.</p>
-      <button type="button" onClick={close}>
-        Not now
-      </button>
+      <p className="hint">
+        Everything said and shared here is kept in the incident record, including private messages.
+      </p>
+      <div className="row">
+        <button type="button" onClick={close}>
+          Not now
+        </button>
+        {!me?.guest && (
+          <button type="button" onClick={joinAsSomebodyElse}>
+            Join as a different person
+          </button>
+        )}
+      </div>
     </dialog>
   );
 }

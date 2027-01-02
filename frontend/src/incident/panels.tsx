@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { PLACE_CATEGORIES, type PlaceCategory } from '@cockpit/protocol';
 import { act, isGuest, personFreshness, serverNow, useLive } from './live';
 import { api, session } from './api';
 import { Field, Fresh, PhotoView } from './bits';
@@ -14,6 +15,7 @@ import {
   refText,
   type Message,
   type Photo,
+  type Place,
 } from './model';
 import { PLACE_SYMBOL } from './symbols';
 import { emptyDraft, ui, useUi } from './ui';
@@ -43,7 +45,8 @@ export function PeoplePanel() {
                 {p.id === s.me && ' (you)'}
                 {p.id === s.state.owner && ', Owner'}
                 <div className="hint">
-                  {p.guest ? 'Only watching so far' : p.role || 'No role given'}, {p.connected ? 'Connected' : 'Lost connection'}
+                  {p.guest ? 'Only watching so far' : p.role || 'No role given'},{' '}
+                  {p.connected ? 'Connected' : 'Lost connection'}
                 </div>
                 <div>
                   Location <Fresh state={personFreshness(s, p.id)} age={pos ? ago(now - pos.value.at) : undefined} />
@@ -411,10 +414,45 @@ export function UrgentBanner() {
   );
 }
 
+/** Puts a wrong name or type right without marking the spot again. */
+function EditPlace({ place, done }: { place: Place; done: () => void }) {
+  const [label, setLabel] = useState(place.label);
+  const [category, setCategory] = useState(place.category);
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    if (label.trim() !== place.label || category !== place.category)
+      void act({ type: 'place.update', placeId: place.id, label, category });
+    done();
+  };
+  return (
+    <form className="edit-place" aria-label={`Edit ${place.label}`} onSubmit={save}>
+      <Field label="Type">
+        <select value={category} onChange={(e) => setCategory(e.target.value as PlaceCategory)}>
+          {PLACE_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {CATEGORY_LABEL[c]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="What is it?">
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} required autoFocus />
+      </Field>
+      <div className="row">
+        <button type="button" onClick={done}>
+          Cancel
+        </button>
+        <button className="primary">Save for everyone</button>
+      </div>
+    </form>
+  );
+}
+
 /** What a newcomer needs first. */
 export function SummaryPanel() {
   const s = useLive();
   const placeId = useUi((u) => u.placeId);
+  const [editing, setEditing] = useState<string | null>(null);
   const places = Object.values(s.state.places).filter((p) => !p.removed);
   const people = Object.values(s.state.people).filter((p) => p.leftAt === null);
   const orders = s.state.messages
@@ -436,7 +474,8 @@ export function SummaryPanel() {
       <h2>Right now</h2>
       <p>
         Started {clockTime(s.state.startedAt)}. Owner: <strong>{nameOf(s.state, s.state.owner)}</strong>.{' '}
-        {people.length} people ({[...roles].map(([r, n]) => `${n} ${r}`).join(', ')}).
+        {people.length} {people.length === 1 ? 'person' : 'people'} (
+        {[...roles].map(([r, n]) => `${n} ${r}`).join(', ')}).
       </p>
       {Object.keys(s.state.drones).map((d) => (
         <div key={d}>
@@ -474,6 +513,7 @@ export function SummaryPanel() {
                   {p.kind === 'point' && `, ${coords(p.points[0])}`}
                 </div>
               </div>
+              {editing === p.id && mayChange && <EditPlace place={p} done={() => setEditing(null)} />}
               <div className="links">
                 <button
                   type="button"
@@ -487,6 +527,11 @@ export function SummaryPanel() {
                 <button type="button" onClick={() => ui.compose({ ref: { placeId: p.id } })}>
                   Message about this
                 </button>
+                {mayChange && editing !== p.id && (
+                  <button type="button" onClick={() => setEditing(p.id)}>
+                    Edit
+                  </button>
+                )}
                 {mayChange && (
                   <button
                     type="button"
