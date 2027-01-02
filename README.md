@@ -3,7 +3,7 @@
 A shared live map for everyone working an emergency. People join from a link, with no account, and see the
 same drones, people, hazards and messages. Built on FlytBase's Cockpit starter kit, described further down.
 
-[Design document (PDF, 2 pages)](docs/Design-Document.pdf) · [Full architecture diagram](docs/flytbase.svg) · [Testing plan](docs/testing-plan.md)
+[Design document (PDF, 2 pages)](docs/Design-Document.pdf) · [Full architecture diagram](docs/architecture-detailed.md) · [Testing plan with screenshots](docs/testing-plan.md)
 
 ```bash
 docker compose up --build -d
