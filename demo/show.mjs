@@ -3,7 +3,7 @@
  *   node demo/show.mjs      then open http://localhost:4020
  * It only starts tester/hunt.mjs and reads its results. The hidden bug stays on the server until you open the envelope.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
@@ -20,6 +20,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png' };
 /** @type {{ status: 'idle' | 'running' | 'done' | 'failed', [k: string]: unknown }} */
 let run = { status: 'idle' };
 let secret = null;
+let child = null;
 
 const clearBugs = () =>
   fetch(`${API}/api/lab`, {
@@ -38,6 +39,7 @@ async function start() {
   run = { status: 'running', startedAt: Date.now(), seal: null };
   const before = new Set(readdirSync(results));
   const p = spawn(process.execPath, ['hunt.mjs', '--one'], { cwd: tester, windowsHide: true });
+  child = p;
   let text = '';
   p.stdout.on('data', (d) => {
     text += d;
@@ -46,6 +48,8 @@ async function start() {
   p.stderr.on('data', (d) => (text += d));
   p.on('error', (e) => (run = { status: 'failed', why: e.message }));
   p.on('exit', () => {
+    if (child !== p) return; // stopped by hand
+    child = null;
     try {
       const dir = readdirSync(results).find((d) => d.startsWith('hunt-') && !before.has(d));
       const [b] = read(join(results, dir, 'scoreboard.json'));
@@ -74,6 +78,17 @@ async function start() {
       run = { status: 'failed', why: text.trim().split('\n').slice(-3).join('\n') || 'The tester stopped early.' };
     }
   });
+}
+
+/** Ends the round with all its browsers, and leaves the product as it was: no bug, no faults. */
+async function stop() {
+  const p = child;
+  child = null;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true });
+  else p.kill();
+  await clearBugs();
+  await fetch(`${API}/api/control/fault`, { method: 'DELETE' }).catch(() => {});
+  run = { status: 'idle' };
 }
 
 /** The newest trial that hid every bug once. */
@@ -110,6 +125,7 @@ createServer(async (req, res) => {
   if (req.method === 'POST') {
     if (req.headers['x-show'] !== '1') return json({}, 403);
     if (path === '/start' && run.status !== 'running') await start();
+    if (path === '/stop' && child) await stop();
     if (path === '/open' && run.status === 'done') run = { ...run, secret };
     return json(run);
   }
